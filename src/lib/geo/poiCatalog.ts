@@ -28,6 +28,13 @@ export const GROUP_LABELS: Record<PoiGroup, string> = {
   fitness: "Gimnasios",
 };
 
+// Generic name for places without a "name" tag in OpenStreetMap.
+const GROUP_SINGULAR: Record<PoiGroup, string> = {
+  mall: "Centro comercial", supermarket: "Supermercado", convenience: "Tienda", pharmacy: "Droguería",
+  worship: "Iglesia", transit_station: "Estación de transporte", bus_stop: "Paradero de bus", education: "Institución educativa",
+  health: "Centro de salud", park: "Parque", bank: "Banco o cajero", fitness: "Gimnasio",
+};
+
 export const GROUP_ORDER: PoiGroup[] = [
   "mall", "supermarket", "convenience", "pharmacy", "transit_station", "bus_stop",
   "education", "health", "worship", "park", "bank", "fitness",
@@ -97,7 +104,7 @@ export function classifyPlace(tags: Record<string, string>): ClassifiedPlace | n
   else if (has(amenity, "bank", "atm")) group = "bank";
   else if (has(leisure, "fitness_centre", "sports_centre")) group = "fitness";
   if (!group) return null;
-  return { group, brand, name: name || GROUP_LABELS[group].replace(/s$/, "") };
+  return { group, brand, name: name || GROUP_SINGULAR[group] };
 }
 
 /** Overpass QL for everything classifyPlace understands, around a point. */
