@@ -122,6 +122,14 @@ export type CadastralReportData = {
     capitalGainCatalysts: Array<{ projectType: string; distanceMeters: number; completionYear: number | "En planeación" }>;
   };
   warnings: string[];
+  advisor: { name: string; role: string; whatsapp: string };
+  neighbourhood: {
+    available: boolean;
+    radiusMeters: number;
+    fetchedAt: string | null;
+    groups: Array<{ group: string; label: string; count: number; nearest: { name: string; distanceMeters: number } | null }>;
+    brands: Array<{ brand: string; group: string; count: number; nearestMeters: number }>;
+  };
   client: { name: string; whatsapp: string } | null;
   financialSimulation: {
     propertyValue: number; downPaymentPercent: number; downPaymentValue: number; financedCapital: number;

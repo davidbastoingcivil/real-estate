@@ -1,4 +1,6 @@
-import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Document, Image, Link, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { layoutDescription } from "@/lib/pdf/descriptionLayout";
+import { formatDistance } from "@/lib/geo/poiCatalog";
 import type { CadastralReportData } from "@/lib/pdf/types";
 
 const forest = "#10251d";
@@ -227,6 +229,156 @@ function BogotaCadastrePage({ data }: { data: CadastralReportData }) {
   </Page>;
 }
 
+const showcase = StyleSheet.create({
+  hero: { width: "100%", height: 236, objectFit: "cover", borderRadius: 6 },
+  heroPlaceholder: { width: "100%", height: 236, backgroundColor: forest, borderRadius: 6, padding: 22, justifyContent: "flex-end", gap: 6 },
+  thumbs: { flexDirection: "row", gap: 6, marginTop: 6 },
+  thumb: { flex: 1, height: 74, objectFit: "cover", borderRadius: 4 },
+  titleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 14, gap: 16 },
+  kicker: { color: gold, fontSize: 7, letterSpacing: 1.4, fontFamily: "Helvetica-Bold", marginBottom: 4 },
+  title: { color: forest, fontSize: 19, fontFamily: "Helvetica-Bold", lineHeight: 1.15 },
+  address: { color: muted, fontSize: 8, marginTop: 4 },
+  price: { color: forest, fontSize: 15, fontFamily: "Helvetica-Bold", textAlign: "right" },
+  priceLabel: { color: muted, fontSize: 6.5, letterSpacing: 1, textAlign: "right", marginBottom: 2 },
+  facts: { flexDirection: "row", marginTop: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: line },
+  fact: { flex: 1, paddingVertical: 8, paddingHorizontal: 6, borderRightWidth: 1, borderRightColor: line },
+  factLast: { borderRightWidth: 0 },
+  factValue: { color: forest, fontSize: 11, fontFamily: "Helvetica-Bold" },
+  factLabel: { color: muted, fontSize: 6.5, marginTop: 2, letterSpacing: 0.6 },
+  headline: { color: forest, fontSize: 11.5, fontFamily: "Helvetica-Bold", letterSpacing: 0.4, marginTop: 14, marginBottom: 7, lineHeight: 1.3 },
+  question: { backgroundColor: pale, borderLeftWidth: 3, borderLeftColor: gold, paddingVertical: 7, paddingHorizontal: 10, marginBottom: 8, color: forest, fontSize: 9, fontFamily: "Helvetica-Oblique" },
+  paragraph: { color: ink, fontSize: 8.6, lineHeight: 1.55, marginBottom: 6 },
+  featuresTitle: { color: forest, fontSize: 7.5, fontFamily: "Helvetica-Bold", letterSpacing: 1, marginTop: 6, marginBottom: 6 },
+  features: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  feature: { width: "48.8%", flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: pale, borderRadius: 4, paddingVertical: 6, paddingHorizontal: 8 },
+  featureDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: gold },
+  featureText: { color: ink, fontSize: 8, flex: 1 },
+  pricePill: { marginTop: 10, alignSelf: "flex-start", backgroundColor: forest, color: "#fff", fontSize: 9, fontFamily: "Helvetica-Bold", paddingVertical: 6, paddingHorizontal: 12, borderRadius: 12 },
+});
+
+function PropertyShowcasePage({ data }: { data: CadastralReportData }) {
+  const property = data.subjectProperty;
+  const text = layoutDescription(property.description);
+  const photos = property.galleryImagesBase64;
+  const facts: Array<[string, string]> = [
+    [property.listedAreaM2 ? `${property.listedAreaM2.toLocaleString("es-CO")} m²` : "s/d", "ÁREA"],
+    [`${property.bedrooms}`, "HABITACIONES"],
+    [`${property.bathrooms}`, "BAÑOS"],
+    [`${property.garages}`, "PARQUEADEROS"],
+    [property.stratum.replace("Estrato ", "") || "s/d", "ESTRATO"],
+  ];
+  return <Page size="A4" style={styles.page}>
+    <ReportHeader section="PRESENTACIÓN DEL INMUEBLE" data={data}/>
+    {property.mainImageBase64
+      ? <Image src={property.mainImageBase64} style={showcase.hero}/>
+      : <View style={showcase.heroPlaceholder}><Text style={{ color: "#e2c77f", fontSize: 7, letterSpacing: 1.2 }}>SIN FOTOGRAFÍA REGISTRADA DEL INMUEBLE</Text><Text style={{ color: "#fff", fontSize: 13 }}>{property.title}</Text></View>}
+    {photos.length > 1 && <View style={showcase.thumbs}>{photos.slice(1, 5).map((photo, index) => <Image key={index} src={photo} style={showcase.thumb}/>)}</View>}
+    <View style={showcase.titleRow}>
+      <View style={{ flex: 1 }}>
+        <Text style={showcase.kicker}>{property.type.toUpperCase()}</Text>
+        <Text style={showcase.title}>{property.title}</Text>
+        <Text style={showcase.address}>{property.address}</Text>
+      </View>
+      <View><Text style={showcase.priceLabel}>PRECIO DE OFERTA</Text><Text style={showcase.price}>{cop(property.price)}</Text></View>
+    </View>
+    <View style={showcase.facts}>{facts.map(([value, label], index) => <View key={label} style={[showcase.fact, index === facts.length - 1 ? showcase.factLast : {}]}><Text style={showcase.factValue}>{value}</Text><Text style={showcase.factLabel}>{label}</Text></View>)}</View>
+    {text.headline && <Text style={showcase.headline}>{text.headline}</Text>}
+    {!text.headline && (text.paragraphs.length > 0 || text.features.length > 0) && <Text style={showcase.headline}>Sobre este inmueble</Text>}
+    {text.questions.map((question, index) => <Text key={`q${index}`} style={showcase.question}>{question}</Text>)}
+    {text.paragraphs.map((paragraph, index) => <Text key={`p${index}`} style={showcase.paragraph}>{paragraph}</Text>)}
+    {text.features.length > 0 && <View wrap={false}>
+      <Text style={showcase.featuresTitle}>LO QUE DESTACA</Text>
+      <View style={showcase.features}>{text.features.slice(0, 12).map((feature, index) => <View key={`f${index}`} style={showcase.feature}><View style={showcase.featureDot}/><Text style={showcase.featureText}>{feature}</Text></View>)}</View>
+    </View>}
+    {text.price && <Text style={showcase.pricePill}>{text.price}</Text>}
+    <Footer data={data}/>
+  </Page>;
+}
+
+const near = StyleSheet.create({
+  intro: { color: muted, fontSize: 7.5, lineHeight: 1.45, marginBottom: 7 },
+  row: { flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: line, paddingVertical: 5.5, paddingHorizontal: 5 },
+  head: { backgroundColor: "#eef1f3" },
+  cellGroup: { width: "34%", fontSize: 7.5, fontFamily: "Helvetica-Bold", color: ink, paddingRight: 6 },
+  cellCount: { width: "12%", fontSize: 8, fontFamily: "Helvetica-Bold", color: forest, textAlign: "center" },
+  cellName: { width: "38%", fontSize: 7.5, color: ink, paddingRight: 6 },
+  cellDistance: { width: "16%", fontSize: 7.5, color: forest, fontFamily: "Helvetica-Bold", textAlign: "right" },
+  headText: { fontSize: 6.8, color: muted, fontFamily: "Helvetica-Bold", letterSpacing: 0.6 },
+  brands: { flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 8 },
+  brand: { borderWidth: 1, borderColor: gold, borderRadius: 10, paddingVertical: 4, paddingHorizontal: 8, fontSize: 7.5, color: forest },
+  empty: { backgroundColor: pale, borderLeftWidth: 3, borderLeftColor: gold, padding: 10, color: ink, fontSize: 8, lineHeight: 1.5 },
+});
+
+function NeighbourhoodSection({ data }: { data: CadastralReportData }) {
+  const area = data.neighbourhood;
+  const radius = area.radiusMeters.toLocaleString("es-CO");
+  if (!area.available) {
+    return <View wrap={false}><Text style={styles.reportSectionTitle}>04 · ENTORNO INMEDIATO ({radius} M)</Text>
+      <Text style={near.empty}>El inventario de servicios cercanos (centros comerciales, supermercados, droguerías, transporte, colegios e iglesias) se actualiza desde OpenStreetMap al sincronizar el inmueble en el panel de administración y aún no está disponible para esta ficha.</Text></View>;
+  }
+  const groups = area.groups.filter(group => group.count > 0);
+  const missing = area.groups.filter(group => group.count === 0).map(group => group.label.split(" (")[0].toLowerCase());
+  return <View>
+    <Text style={styles.reportSectionTitle}>04 · ENTORNO INMEDIATO ({radius} M)</Text>
+    <Text style={near.intro}>Servicios registrados en OpenStreetMap dentro de un radio de {radius} m. Distancias en línea recta desde el punto del inmueble; la cobertura de la fuente puede variar por sector.</Text>
+    <View style={[near.row, near.head]}><Text style={[near.cellGroup, near.headText]}>CATEGORÍA</Text><Text style={[near.cellCount, near.headText]}>EN {radius} M</Text><Text style={[near.cellName, near.headText]}>MÁS CERCANO</Text><Text style={[near.cellDistance, near.headText]}>DISTANCIA</Text></View>
+    {groups.map(group => <View key={group.group} style={near.row} wrap={false}>
+      <Text style={near.cellGroup}>{group.label}</Text>
+      <Text style={near.cellCount}>{group.count}</Text>
+      <Text style={near.cellName}>{group.nearest?.name || "Sin nombre registrado"}</Text>
+      <Text style={near.cellDistance}>{group.nearest ? formatDistance(group.nearest.distanceMeters) : "—"}</Text>
+    </View>)}
+    {area.brands.length > 0 && <View wrap={false}>
+      <Text style={[styles.reportSectionTitle, { marginTop: 12 }]}>MARCAS Y CADENAS CERCANAS</Text>
+      <View style={near.brands}>{area.brands.map(brand => <Text key={brand.brand} style={near.brand}>{brand.count} {brand.brand} · {brand.count > 1 ? "el más cercano a " : "a "}{formatDistance(brand.nearestMeters)}</Text>)}</View>
+    </View>}
+    {missing.length > 0 && <Text style={[styles.sourceNote, { marginTop: 8 }]}>Sin registros en el radio: {missing.join(", ")}.</Text>}
+    <Text style={styles.sourceNote}>Fuente: © colaboradores de OpenStreetMap (ODbL){area.fetchedAt ? `, consulta del ${dateLabel(area.fetchedAt)}` : ""}.</Text>
+  </View>;
+}
+
+const closing = StyleSheet.create({
+  page: { backgroundColor: forest, paddingTop: 54, paddingHorizontal: 54, paddingBottom: 54, fontFamily: "Helvetica", color: "#fff" },
+  kicker: { color: gold, fontSize: 8, letterSpacing: 2, fontFamily: "Helvetica-Bold", marginBottom: 14 },
+  title: { color: "#fff", fontSize: 30, fontFamily: "Helvetica-Bold", lineHeight: 1.15, marginBottom: 14 },
+  lead: { color: "#d6ddd8", fontSize: 11, lineHeight: 1.6, marginBottom: 26 },
+  steps: { flexDirection: "row", gap: 10, marginBottom: 30 },
+  step: { flex: 1, borderTopWidth: 2, borderTopColor: gold, paddingTop: 10 },
+  stepNumber: { color: gold, fontSize: 18, fontFamily: "Helvetica-Bold", marginBottom: 6 },
+  stepTitle: { color: "#fff", fontSize: 10, fontFamily: "Helvetica-Bold", marginBottom: 4 },
+  stepText: { color: "#c3ccc6", fontSize: 8.5, lineHeight: 1.5 },
+  card: { backgroundColor: "#173327", borderRadius: 10, padding: 22, borderWidth: 1, borderColor: "#2c4a3d" },
+  callLabel: { color: gold, fontSize: 8, letterSpacing: 1.6, fontFamily: "Helvetica-Bold", marginBottom: 6 },
+  phone: { color: "#fff", fontSize: 30, fontFamily: "Helvetica-Bold", marginBottom: 14 },
+  button: { backgroundColor: gold, color: forest, fontSize: 11, fontFamily: "Helvetica-Bold", paddingVertical: 11, paddingHorizontal: 18, borderRadius: 20, textDecoration: "none", alignSelf: "flex-start" },
+  advisor: { marginTop: 18, color: "#fff", fontSize: 10, fontFamily: "Helvetica-Bold" },
+  advisorRole: { color: "#c3ccc6", fontSize: 8.5, marginTop: 2 },
+  fine: { position: "absolute", left: 54, right: 54, bottom: 30, color: "#8fa198", fontSize: 7, lineHeight: 1.5 },
+});
+
+function ClosingCallPage({ data }: { data: CadastralReportData }) {
+  const firstName = data.client?.name.split(" ")[0];
+  const phone = data.advisor.whatsapp;
+  const pretty = phone.length === 12 && phone.startsWith("57") ? `+57 ${phone.slice(2, 5)} ${phone.slice(5, 8)} ${phone.slice(8)}` : `+${phone}`;
+  const message = encodeURIComponent(`Hola ${data.advisor.name.split(" ")[0]}, recibí el informe ${data.metadata.reportId} de "${data.subjectProperty.title}" y quiero agendar una visita.`);
+  return <Page size="A4" style={closing.page}>
+    <Text style={closing.kicker}>SIGUIENTE PASO</Text>
+    <Text style={closing.title}>{firstName ? `${firstName}, conozcamos` : "Conozcamos"} este inmueble en persona.</Text>
+    <Text style={closing.lead}>Los datos de este informe son el punto de partida. En una visita revisamos juntos acabados, entorno, documentos y la mejor forma de financiar tu compra o inversión. Agenda hoy tu cita: los inmuebles con buena relación precio-ubicación se mueven rápido.</Text>
+    <View style={closing.steps}>
+      {[["1", "Llama o escribe", "Cuéntanos qué día y hora te queda mejor."], ["2", "Visita guiada", "Recorremos el inmueble y resolvemos tus dudas técnicas."], ["3", "Decide con datos", "Te acompañamos en oferta, crédito y documentos."]].map(([number, title, body]) => <View key={number} style={closing.step}><Text style={closing.stepNumber}>{number}</Text><Text style={closing.stepTitle}>{title}</Text><Text style={closing.stepText}>{body}</Text></View>)}
+    </View>
+    <View style={closing.card}>
+      <Text style={closing.callLabel}>LLAMA O ESCRIBE PARA AGENDAR TU CITA</Text>
+      <Text style={closing.phone}>{pretty}</Text>
+      <Link src={`https://wa.me/${phone}?text=${message}`} style={closing.button}>Agendar visita por WhatsApp</Link>
+      <Text style={closing.advisor}>{data.advisor.name}</Text>
+      <Text style={closing.advisorRole}>{data.advisor.role} · Atención personalizada</Text>
+    </View>
+    <Text style={closing.fine}>Informe {data.metadata.reportId} · emitido el {dateLabel(data.metadata.issueDate)}. Precio sujeto a disponibilidad y confirmación al momento de la visita. Al escribir por WhatsApp se adjunta el código del informe para atenderte más rápido.</Text>
+  </Page>;
+}
+
 function ReportTableRow({ label, value, detail = "", darkMode = false }: { label: string; value: string; detail?: string; darkMode?: boolean }) {
   const cellStyle = darkMode ? styles.financeTableCell : styles.reportCell;
   return <View style={darkMode ? styles.financeTableRow : styles.reportRow}>
@@ -293,10 +445,10 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
       <Footer data={data}/>
     </Page>
 
+    <PropertyShowcasePage data={data}/>
+
     <Page size="A4" style={styles.page}>
-      <ReportHeader section="FICHA TÉCNICA & CONTEXTO CATASTRAL" data={data}/>
-      {property.mainImageBase64 ? <Image src={property.mainImageBase64} style={styles.reportHeroImage}/> : <View style={styles.reportHeroPlaceholder}><Text style={{color:"#e2c77f",fontSize:7,letterSpacing:1.2}}>SIN FOTOGRAFÍA REGISTRADA DEL INMUEBLE</Text><Text style={{color:"#fff",fontSize:12}}>{property.title}</Text><Text style={{color:"#c6d0cb",fontSize:8}}>{property.address} · Coordenadas: {property.coordinates ? `${property.coordinates.lat.toFixed(6)}, ${property.coordinates.lng.toFixed(6)}` : "Sin registrar"}</Text></View>}
-      {property.galleryImagesBase64.length > 1 && <View style={styles.reportGallery}>{property.galleryImagesBase64.slice(1).map((image, index) => <Image key={index} src={image} style={styles.reportGalleryImage}/>)}</View>}
+      <ReportHeader section="IDENTIFICACIÓN PREDIAL & CONTEXTO CATASTRAL" data={data}/>
       <View style={styles.reportMetrics}>
         {[["AVALÚO CATASTRAL",cop(data.officialData.cadastralAppraisal),"Referencia fiscal"],["ÁREA DE TERRENO",areaLabel(data.officialData.officialLotArea),"Fuente catastral"],["ÁREA CONSTRUIDA",areaLabel(data.officialData.officialBuiltArea),"Dato oficial disponible"],["MÉTODO DE CONSULTA",data.officialData.lookupMethod === "cadastral_id" ? "Número predial" : data.officialData.lookupMethod === "coordinates" ? "Coordenadas" : data.officialData.lookupMethod === "import" ? "Catastro Bogotá" : "Sin consulta","Identificador / punto"]].map(([label,value,note])=><View key={label} style={styles.reportMetric}><Text style={styles.reportMetricLabel}>{label}</Text><Text style={styles.reportMetricValue}>{value}</Text><Text style={styles.reportMetricNote}>{note}</Text></View>)}
       </View>
@@ -318,7 +470,6 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
         {data.officialData.parcelAddress && <ReportTableRow label="Dirección catastral" value={data.officialData.parcelAddress} detail={data.officialData.lookupMethod === "import" ? "Reportada por Catastro Bogotá (UAECD)" : "Reportada por el IGAC"}/>}
         {data.officialData.buildings.length > 0 && <ReportTableRow label="Construcciones catastrales" value={`${data.officialData.buildings.length} unidad(es)`} detail={data.officialData.buildings.slice(0, 3).map(item => `${item.use}${item.areaM2 !== null ? ` ${areaLabel(item.areaM2)}` : ""}${item.floors ? ` · ${item.floors} piso(s)` : ""}`).join(" | ")}/>}
       </View>
-      {property.description && <View style={styles.section}><Text style={styles.reportSectionTitle}>DESCRIPCIÓN DEL INMUEBLE</Text><Text style={{ color: muted, fontSize: 7.5, lineHeight: 1.35 }}>{property.description}</Text></View>}
       {property.dossierSections.length > 0 && <View style={styles.section} wrap={false}><Text style={styles.reportSectionTitle}>CARACTERÍSTICAS Y DISTRIBUCIÓN</Text><View style={{ flexDirection: "row", gap: 10 }}>{property.dossierSections.slice(0, 3).map((section, index) => <View key={`${section.title}-${index}`} style={{ flex: 1 }}><Text style={{ color: forest, fontSize: 7, fontFamily: "Helvetica-Bold", marginBottom: 2 }}>{section.title}</Text>{section.description && <Text style={{ color: muted, fontSize: 6.5, lineHeight: 1.25 }}>{section.description}</Text>}{section.items?.slice(0, 4).map((item, itemIndex) => <Text key={`${index}-${itemIndex}`} style={{ color: ink, fontSize: 6.5, lineHeight: 1.2 }}>• {item}</Text>)}</View>)}</View></View>}
       <Text style={styles.sourceNote}>Los datos oficiales (IGAC/DANE vía Croma) se consultan una sola vez, al registrar el inmueble, y quedan guardados en la plataforma; este informe no realiza consultas externas a esas fuentes. El avalúo catastral es una referencia fiscal, no un avalúo comercial. Si una fuente no responde o no encuentra el predio, se indica “Sin dato”.</Text>
       <Footer data={data}/>
@@ -327,19 +478,24 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
     <BogotaCadastrePage data={data}/>
 
     <Page size="A4" style={styles.page}>
-      <ReportHeader section="ANÁLISIS NORMATIVO, ESPACIAL Y FUENTES PÚBLICAS" data={data}/>
-      <Text style={styles.reportSectionTitle}>03 · ANÁLISIS NORMATIVO Y ESPACIAL (EL PREDIO Y SU ENTORNO)</Text>
+      <ReportHeader section="UBICACIÓN Y ENTORNO INMEDIATO" data={data}/>
+      <Text style={styles.reportSectionTitle}>03 · UBICACIÓN Y RADIO DE ANÁLISIS</Text>
       {property.staticMapBase64 ? <Image src={property.staticMapBase64} style={styles.reportMap}/> : <View style={[styles.reportMap,styles.reportMapPlaceholder]}><Text>Mapa no disponible: {property.mapUnavailableReason || "causa no identificada"} · Radio de análisis {data.geoSpatialContext.poiSearchRadiusUsed.toLocaleString("es-CO")} m</Text></View>}
       {property.staticMapBase64 && <Text style={styles.reportMapCaption}>Punto dorado: inmueble · círculo: radio de análisis de {data.geoSpatialContext.poiSearchRadiusUsed.toLocaleString("es-CO")} m · puntos azules: servicios más cercanos (OpenStreetMap). {property.mapAttribution || ""}</Text>}
-      <Text style={styles.reportSectionTitle}>NORMA URBANA (POT) & PUNTOS DE INTERÉS</Text>
+      <NeighbourhoodSection data={data}/>
+      <Footer data={data}/>
+    </Page>
+
+    <Page size="A4" style={styles.page}>
+      <ReportHeader section="NORMA, PERFIL MUNICIPAL Y FUENTES PÚBLICAS" data={data}/>
+      <Text style={styles.reportSectionTitle}>05 · NORMA URBANA (POT) Y RIESGOS</Text>
       <View style={styles.reportTable}>
         <View style={[styles.reportRow,styles.reportTableHead]}><Text style={[styles.reportCell,styles.reportLabel]}>DIMENSIÓN TERRITORIAL</Text><Text style={styles.reportCell}>INDICADOR / NORMA POT</Text><Text style={styles.reportCell}>DIAGNÓSTICO / COBERTURA</Text></View>
         <ReportTableRow label="Uso de suelo (POT)" value={data.geoSpatialContext.potNormative.landUse} detail="No reemplaza concepto de autoridad municipal"/>
         <ReportTableRow label="Altura / tratamiento" value={`${data.geoSpatialContext.potNormative.maxHeight} / ${data.geoSpatialContext.potNormative.treatment}`} detail="Sin dato si no hay consulta municipal verificable"/>
-        <ReportTableRow label="Servicios y POI (1.000 m)" value={data.geoSpatialContext.poiAvailable ? `${data.geoSpatialContext.poiCounts.commercial} puntos comerciales / ${data.geoSpatialContext.poiCounts.health} de salud` : data.geoSpatialContext.poiStatus} detail={data.geoSpatialContext.poiAvailable ? `${data.geoSpatialContext.poiSource} · movilidad ${data.geoSpatialContext.poiCounts.transport} · educación ${data.geoSpatialContext.poiCounts.education} · parques ${data.geoSpatialContext.poiCounts.parks}` : data.geoSpatialContext.poiStatus}/>
         <ReportTableRow label="Riesgos / amenazas" value={`${data.predictiveAnalysis.physicalRisks.landslide} · ${data.predictiveAnalysis.physicalRisks.flooding}`} detail="Remoción en masa / inundación"/>
       </View>
-      <Text style={styles.reportSectionTitle}>04 · PERFIL MUNICIPAL DANE · {(data.geoSpatialContext.dane.municipality || "MUNICIPIO SIN IDENTIFICAR").toUpperCase()}{data.geoSpatialContext.dane.municipalityCode ? ` (DIVIPOLA ${data.geoSpatialContext.dane.municipalityCode})` : ""}</Text>
+      <Text style={styles.reportSectionTitle}>06 · PERFIL MUNICIPAL DANE · {(data.geoSpatialContext.dane.municipality || "MUNICIPIO SIN IDENTIFICAR").toUpperCase()}{data.geoSpatialContext.dane.municipalityCode ? ` (DIVIPOLA ${data.geoSpatialContext.dane.municipalityCode})` : ""}</Text>
       <View style={styles.reportTable}>
         <View style={[styles.reportRow,styles.reportTableHead]}><Text style={[styles.reportCell,styles.reportLabel]}>INDICADOR DANE</Text><Text style={styles.reportCell}>VALOR REGISTRADO</Text><Text style={styles.reportCell}>CAPA / COBERTURA</Text></View>
         <ReportTableRow label="Población / hogares" value={data.geoSpatialContext.dane.censusAvailable ? `${data.geoSpatialContext.dane.population?.toLocaleString("es-CO") ?? "Sin dato en fuente"} / ${data.geoSpatialContext.dane.households?.toLocaleString("es-CO") ?? "Sin dato en fuente"}` : "Sin dato municipal"} detail="Agregado municipal · DANE"/>
@@ -351,8 +507,9 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
       <Text style={styles.sourceNote}>Trazabilidad: catastro {data.officialData.lookupMethod === "import" ? "Bogotá (UAECD)" : "IGAC vía Croma"} ({data.officialData.lookupMethod === "cadastral_id" ? "por número predial" : data.officialData.lookupMethod === "coordinates" ? "por coordenadas" : data.officialData.lookupMethod === "import" ? "archivo de Catastro Bogotá" : "sin consulta de predio"});{data.officialData.checkedAt ? ` fecha ${dateLabel(data.officialData.checkedAt)};` : " sin fecha confirmada por la fuente;"} estadísticas DANE{data.geoSpatialContext.dane.asOf ? ` con corte ${dateLabel(data.geoSpatialContext.dane.asOf)}` : " sin fecha de corte disponible"}. Precio mostrado: valor de oferta registrado en la plataforma, no avalúo comercial.</Text>
       {data.warnings.length > 0 && <View style={[styles.callout, { marginTop: 6, marginBottom: 6 }]} wrap={false}><Text style={styles.calloutText}>VALIDACIONES Y FUENTES PENDIENTES: {data.warnings.slice(0, 4).join(" ")}</Text></View>}
       <Text style={styles.sourceNote}>Alcance: informe técnico-comercial automático basado en la ficha del inmueble y fuentes públicas disponibles. No sustituye visita pericial, certificado de tradición, avalúo comercial ni concepto de norma urbana oficial. La geometría y los datos territoriales son referenciales; pueden variar según cobertura y fecha de consulta.</Text>
-      <View style={styles.reportContact} wrap={false}><Text style={styles.reportContactTitle}>DAVID BASTO · ING. CIVIL · ASESOR INMOBILIARIO</Text><Text style={styles.reportContactText}>Atención personalizada · WhatsApp +57 312 537 2457 · Propiedades con propósito</Text></View>
       <Footer data={data}/>
     </Page>
+
+    <ClosingCallPage data={data}/>
   </Document>;
 }

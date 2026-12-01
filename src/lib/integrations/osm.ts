@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { classifyPlace, distanceMeters as metersBetween, overpassPlacesQuery, summarizePlaces, type StoredPlace } from "@/lib/geo/poiCatalog";
 
 type OsmElement = {
   type: "node" | "way" | "relation";
@@ -40,19 +41,6 @@ export function categoryFor(tags: Record<string, string>): { category: PoiCatego
   return null;
 }
 
-function overpassQuery(lat: number, lng: number, radiusMeters: number) {
-  const tags = [
-    '["amenity"~"school|college|university|kindergarten|library|hospital|clinic|doctors|dentist|pharmacy|bus_station|supermarket|marketplace|restaurant|cafe|bank|atm|police|fire_station|post_office|community_centre"]',
-    '["highway"~"bus_stop|trunk|primary|secondary"]',
-    '["public_transport"]',
-    '["railway"~"station|tram_stop|halt"]',
-    '["leisure"~"park|playground|sports_centre|garden"]',
-    '["shop"]',
-  ];
-  const statements = tags.flatMap(tag => ["node", "way", "relation"].map(kind => `  ${kind}${tag}(around:${radiusMeters},${lat},${lng});`));
-  return `[out:json][timeout:25];\n(\n${statements.join("\n")}\n);\nout center tags 300;`;
-}
-
 function overpassEndpoints() {
   const configured = process.env.OVERPASS_API_URL?.trim();
   return [...new Set([
@@ -64,34 +52,45 @@ function overpassEndpoints() {
   ].filter((value): value is string => Boolean(value)))];
 }
 
-/** Query Overpass, trying each configured mirror until one answers. */
+/**
+ * Query Overpass on every mirror at once and keep the first valid answer: the main
+ * server is often at capacity, and a single slow mirror must not eat the time budget.
+ */
 export async function fetchOverpassElements(lat: number, lng: number, radiusMeters: number) {
-  const query = overpassQuery(lat, lng, radiusMeters);
+  const query = overpassPlacesQuery(lat, lng, radiusMeters);
   const failures: string[] = [];
-  const deadline = Date.now() + 45_000; // stay inside the function's max duration
-  for (const endpoint of overpassEndpoints()) {
-    const remaining = deadline - Date.now();
-    if (remaining < 3_000) { failures.push("tiempo agotado"); break; }
+  const controllers: AbortController[] = [];
+  const attempt = async (endpoint: string) => {
+    const controller = new AbortController();
+    controllers.push(controller);
+    const timer = setTimeout(() => controller.abort(), 35_000);
     try {
       const response = await fetch(endpoint, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-          Accept: "application/json",
-          "User-Agent": osmUserAgent(),
-        },
+        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", Accept: "application/json", "User-Agent": osmUserAgent() },
         body: `data=${encodeURIComponent(query)}`,
-        signal: AbortSignal.timeout(Math.min(20_000, remaining)),
+        signal: controller.signal,
         cache: "no-store",
       });
-      if (!response.ok) { failures.push(`${new URL(endpoint).host} ${response.status}`); continue; }
-      const payload = await response.json() as { elements?: OsmElement[] };
-      return { elements: payload.elements || [], endpoint, failures };
+      if (!response.ok) throw new Error(`${new URL(endpoint).host} ${response.status}`);
+      const payload = await response.json() as { elements?: OsmElement[]; remark?: string };
+      if (!Array.isArray(payload.elements)) throw new Error(`${new URL(endpoint).host} sin datos`);
+      return { elements: payload.elements, endpoint };
     } catch (error) {
-      failures.push(`${new URL(endpoint).host} ${error instanceof Error && error.name === "TimeoutError" ? "timeout" : "error"}`);
+      failures.push(error instanceof Error && error.name !== "AbortError" ? error.message : `${new URL(endpoint).host} timeout`);
+      throw error;
+    } finally {
+      clearTimeout(timer);
     }
+  };
+  try {
+    const winner = await Promise.any(overpassEndpoints().map(attempt));
+    return { ...winner, failures };
+  } catch {
+    return { elements: null, endpoint: null, failures };
+  } finally {
+    for (const controller of controllers) controller.abort();
   }
-  return { elements: null, endpoint: null, failures };
 }
 
 const distanceMeters = (latA: number, lngA: number, latB: number, lngB: number) => {
@@ -168,6 +167,24 @@ export async function syncOsmAnalytics(
     return acc;
   }, { transport: 0, health: 0, education: 0, commercial: 0, parks: 0 });
 
+  // Consolidated neighbourhood view (malls, supermarkets by brand, pharmacies, churches, transit…).
+  const places: StoredPlace[] = elements.flatMap(element => {
+    const point = element.center || (Number.isFinite(element.lat) && Number.isFinite(element.lon) ? { lat: element.lat as number, lon: element.lon as number } : null);
+    const classified = point ? classifyPlace(element.tags || {}) : null;
+    if (!point || !classified) return [];
+    const distance = metersBetween(lat, lng, point.lat, point.lon);
+    if (distance > radiusMeters) return [];
+    return [{ ...classified, id: `${element.type}/${element.id}`, lat: point.lat, lng: point.lon, distanceMeters: distance }];
+  }).sort((a, b) => a.distanceMeters - b.distanceMeters).slice(0, 400);
+  const summary = summarizePlaces(places);
+  const legacyGroup: Record<string, string> = { transit_station: "transport", bus_stop: "transport", health: "health", pharmacy: "health", education: "education", mall: "commercial", supermarket: "commercial", convenience: "commercial", bank: "commercial", park: "parks" };
+  for (const place of places) {
+    const key = legacyGroup[place.group];
+    if (key && !points.some(point => point.id === place.id)) points.push({ id: place.id, name: place.name, category: key, lat: place.lat, lng: place.lng, distanceMeters: place.distanceMeters });
+  }
+  points.sort((a, b) => a.distanceMeters - b.distanceMeters);
+  for (const key of Object.keys(counts)) counts[key] = points.filter(point => point.category === key).length;
+
   const { error } = await supabase.from("property_geo_analytics").upsert({
     property_id: propertyId,
     coordinates: { type: "Point", coordinates: [lng, lat] },
@@ -178,7 +195,7 @@ export async function syncOsmAnalytics(
       ...(geoai && !geoaiError ? { scores: geoai } : {}),
       source: geoai && !geoaiError ? "OpenStreetMap · heuristic-v1" : "radial_approximation",
     },
-    pois: { counts, points, total: points.length, truncated: elements.length >= 300 },
+    pois: { counts, points, total: points.length, truncated: elements.length >= 800, places, summary, source: "OpenStreetMap" },
     search_radius_m: radiusMeters,
     source_name: "OpenStreetMap",
     source_updated_at: importedAt,

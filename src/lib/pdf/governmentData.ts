@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { analyticsPoiCounts, analyticsPoiPoints } from "@/lib/geo/propertyAnalytics";
 import { makePoiHeatmap, type LivePoiResult } from "@/lib/geo/overpassClient";
 import { buildStaticMap } from "@/lib/pdf/staticMap";
+import { summarizePlaces, type StoredPlace } from "@/lib/geo/poiCatalog";
 // Only types and pure helpers: this module never calls the Croma API.
 import { asObject, managerIsIgac, numberOrNull, type CadastralLookup, type JsonRecord, type TerritorialData } from "@/lib/integrations/croma";
 
@@ -125,13 +126,20 @@ export async function getGovernmentReportData(property: CadastralProperty, supab
     throw new CadastralValidationError("El código DIVIPOLA registrado en la ficha no tiene cinco dígitos. Corrígelo antes de generar el informe.");
   }
 
-  const [snapshot, analyticsResult] = await Promise.all([
+  const [snapshot, analyticsResult, settingsResult] = await Promise.all([
     officialSnapshot(property, supabase, declaredMunicipalityCode),
     supabase.from("property_geo_analytics")
       .select("accessibility,pois,urban_norm,search_radius_m,source_name,source_updated_at,status,updated_at")
       .eq("property_id", property.id)
       .maybeSingle(),
+    supabase.from("site_settings").select("data").eq("id", "brand").maybeSingle(),
   ]);
+  const settings = asObject(settingsResult.data?.data) || {};
+  const advisor = {
+    name: (text(settings.contactName) || "David Basto").replace(/\s+/g, " "),
+    role: text(settings.contactRole) || "Ing. Civil · Asesor inmobiliario",
+    whatsapp: (text(settings.whatsappPhone) || "573125372457").replace(/\D/g, ""),
+  };
 
   const geoCache = analyticsResult.error ? null : analyticsResult.data as Record<string, unknown> | null;
   const storedPois = geoCache?.pois && typeof geoCache.pois === "object" ? geoCache.pois as Record<string, unknown> : {};
@@ -201,6 +209,18 @@ export async function getGovernmentReportData(property: CadastralProperty, supab
   const cadastralNumber = /^\d{30}$/.test(reportedCadastralNumber) ? reportedCadastralNumber : null;
   const vigencia = asObject(parcel?.vigencia);
   const buildings = Array.isArray(parcel?.buildings) ? parcel.buildings.map(asObject).filter((item): item is JsonRecord => Boolean(item)) : [];
+
+  // Consolidated neighbourhood (stored by the OSM sync; older caches are re-classified here).
+  const storedSummary = asObject(storedPois.summary);
+  let neighbourhoodGroups = Array.isArray(storedSummary?.groups) ? storedSummary.groups as CadastralReportData["neighbourhood"]["groups"] : [];
+  let neighbourhoodBrands = Array.isArray(storedSummary?.brands) ? storedSummary.brands as CadastralReportData["neighbourhood"]["brands"] : [];
+  if (!neighbourhoodGroups.length && Array.isArray(storedPois.places)) {
+    const places = (storedPois.places as unknown[]).map(asObject).filter((item): item is JsonRecord => Boolean(item)) as unknown as StoredPlace[];
+    const summary = summarizePlaces(places);
+    neighbourhoodGroups = summary.groups;
+    neighbourhoodBrands = summary.brands;
+  }
+  const neighbourhoodAvailable = neighbourhoodGroups.some(group => group.count > 0);
 
   const data: CadastralReportData = {
     metadata: {
@@ -309,6 +329,14 @@ export async function getGovernmentReportData(property: CadastralProperty, supab
       },
     },
     warnings,
+    advisor,
+    neighbourhood: {
+      available: neighbourhoodAvailable,
+      radiusMeters: poiSearchRadiusUsed,
+      fetchedAt: livePois?.fetchedAt ?? null,
+      groups: neighbourhoodGroups,
+      brands: neighbourhoodBrands.slice(0, 12),
+    },
     client: null,
     financialSimulation: null,
     predictiveAnalysis: {
@@ -334,30 +362,43 @@ export async function addReportImage(data: CadastralReportData, images: string[]
       .contains("images", [url]).neq("id", data.subjectProperty.id);
     return !error && (count ?? 0) > 0;
   })) : candidates.map(() => false);
-  const imageUrls = candidates.filter((_, index) => !shared[index]).slice(0, 3);
+  const imageUrls = candidates.filter((_, index) => !shared[index]).slice(0, 5);
   if (!imageUrls.length) return data;
-  for (const imageUrl of imageUrls) try {
-    const original = new URL(imageUrl);
-    const isDriveLink = original.protocol === "https:" && ["drive.google.com", "www.drive.google.com"].includes(original.hostname);
-    const driveId = original.pathname.match(/\/file\/d\/([^/]+)/)?.[1] || original.searchParams.get("id");
-    const parsed = isDriveLink && driveId
-      ? new URL(`https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w1600`)
-      : original;
-    const isSupabaseImage = parsed.protocol === "https:" && parsed.host === allowedHost
-      && parsed.pathname.startsWith("/storage/v1/object/public/property-images/");
-    const isUnsplashImage = parsed.protocol === "https:" && parsed.host === "images.unsplash.com";
-    const isDriveThumbnail = parsed.protocol === "https:" && parsed.hostname === "drive.google.com" && parsed.pathname === "/thumbnail" && Boolean(driveId);
-    if (!isSupabaseImage && !isUnsplashImage && !isDriveThumbnail) continue;
-    const response = await fetch(parsed, { redirect: "error", signal: AbortSignal.timeout(2500), cache: "no-store" });
-    const contentType = response.headers.get("content-type") || "";
-    const length = Number(response.headers.get("content-length") || 0);
-    if (!response.ok || !/^image\/(jpeg|png)$/i.test(contentType) || length > 5_000_000) continue;
-    const bytes = await response.arrayBuffer();
-    if (bytes.byteLength > 5_000_000) continue;
-    data.subjectProperty.galleryImagesBase64.push(Buffer.from(bytes));
-  } catch {
-    // La falta de una imagen no debe bloquear el reporte.
-  }
+  const { default: sharp } = await import("sharp");
+  const loaded = await Promise.all(imageUrls.map(async (imageUrl, index) => {
+    try {
+      const original = new URL(imageUrl);
+      const isDriveLink = original.protocol === "https:" && ["drive.google.com", "www.drive.google.com"].includes(original.hostname);
+      const driveId = original.pathname.match(/\/file\/d\/([^/]+)/)?.[1] || original.searchParams.get("id");
+      const parsed = isDriveLink && driveId
+        ? new URL(`https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w1600`)
+        : original;
+      const isSupabaseImage = parsed.protocol === "https:" && parsed.host === allowedHost
+        && parsed.pathname.startsWith("/storage/v1/object/public/property-images/");
+      const isUnsplashImage = parsed.protocol === "https:" && parsed.host === "images.unsplash.com";
+      const isDriveThumbnail = parsed.protocol === "https:" && parsed.hostname === "drive.google.com" && parsed.pathname === "/thumbnail" && Boolean(driveId);
+      if (!isSupabaseImage && !isUnsplashImage && !isDriveThumbnail) return null;
+      // Drive thumbnails redirect to googleusercontent; follow, then check where we landed.
+      const response = await fetch(parsed, { redirect: "follow", signal: AbortSignal.timeout(8000), cache: "no-store" });
+      const finalHost = new URL(response.url || parsed.toString()).hostname;
+      const trustedHost = finalHost === parsed.hostname || finalHost.endsWith(".googleusercontent.com");
+      const contentType = response.headers.get("content-type") || "";
+      if (!response.ok || !trustedHost || !/^image\/(jpeg|jpg|png|webp|avif|gif)/i.test(contentType)) return null;
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.byteLength > 15_000_000) return null;
+      // Normalise every photo to a baseline sRGB JPEG: progressive JPEG, WebP or AVIF
+      // render blank in the PDF engine, and EXIF rotation must be applied explicitly.
+      return await sharp(bytes, { failOn: "none" }).rotate()
+        .resize({ width: index === 0 ? 1600 : 900, height: index === 0 ? 1000 : 640, fit: "cover", withoutEnlargement: true })
+        .flatten({ background: "#ffffff" }).toColourspace("srgb")
+        .jpeg({ quality: index === 0 ? 82 : 76, progressive: false, chromaSubsampling: "4:2:0" })
+        .toBuffer();
+    } catch {
+      // La falta de una imagen no debe bloquear el reporte.
+      return null;
+    }
+  }));
+  for (const image of loaded) if (image) data.subjectProperty.galleryImagesBase64.push(image);
   data.subjectProperty.mainImageBase64 = data.subjectProperty.galleryImagesBase64[0] || null;
   return data;
 }
