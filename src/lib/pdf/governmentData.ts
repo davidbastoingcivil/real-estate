@@ -239,6 +239,7 @@ export async function getGovernmentReportData(property: CadastralProperty, supab
       municipalityCode,
       type: property.type,
       listedAreaM2: property.area,
+      operation: /arriendo/i.test(property.listing_status || "") ? "arriendo" : "venta",
       bedrooms: property.bedrooms,
       bathrooms: property.bathrooms,
       coordinates: coordinatesValid ? { lat: property.lat, lng: property.lng } : null,

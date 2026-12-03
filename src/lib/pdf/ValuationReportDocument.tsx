@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { Document, Image, Link, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { layoutDescription } from "@/lib/pdf/descriptionLayout";
+import { layoutDescription, parsePesoAmount } from "@/lib/pdf/descriptionLayout";
 import { formatDistance } from "@/lib/geo/poiCatalog";
 import type { CadastralReportData } from "@/lib/pdf/types";
 
@@ -50,7 +51,7 @@ const styles = StyleSheet.create({
   reportCell: { width: "34%", color: ink, fontSize: 7, lineHeight: 1.25, paddingRight: 5 },
   reportLabel: { width: "29%", fontFamily: "Helvetica-Bold" },
   reportDetail: { color: muted },
-  reportMap: { width: "100%", height: 175, objectFit: "cover", marginBottom: 3, borderRadius: 4 },
+  reportMap: { width: "100%", height: 165, objectFit: "cover", marginBottom: 3, borderRadius: 4 },
   reportMapCaption: { fontSize: 6, color: "#7b8580", marginBottom: 9 },
   reportMapPlaceholder: { backgroundColor: pale, borderWidth: 1, borderColor: line, alignItems: "center", justifyContent: "center", color: muted, fontSize: 8 },
   reportContact: { backgroundColor: forest, padding: 9, marginTop: 7 },
@@ -197,9 +198,8 @@ function BogotaCadastrePage({ data }: { data: CadastralReportData }) {
   if (!bogota) return null;
   const area = (value: number | null) => value === null ? "Sin dato" : `${value.toLocaleString("es-CO", { maximumFractionDigits: 2 })} m²`;
   const quality = Object.entries(bogota.qualification);
-  return <Page size="A4" style={styles.page}>
-    <ReportHeader section="CATASTRO DISTRITAL DE BOGOTÁ (UAECD)" data={data}/>
-    <Text style={styles.reportSectionTitle}>02B · FICHA PREDIAL CATASTRO BOGOTÁ</Text>
+  return <ReportPage data={data} section="CATASTRO DISTRITAL DE BOGOTÁ (UAECD)">
+    <Text style={styles.reportSectionTitle}>01B · FICHA PREDIAL CATASTRO BOGOTÁ</Text>
     <View style={styles.reportTable}>
       <View style={[styles.reportRow,styles.reportTableHead]}><Text style={[styles.reportCell,styles.reportLabel]}>IDENTIFICACIÓN</Text><Text style={styles.reportCell}>VALOR</Text><Text style={styles.reportCell}>DETALLE</Text></View>
       <ReportTableRow label="CHIP" value={bogota.chip || "Sin dato"} detail="Código homologado de identificación predial"/>
@@ -225,13 +225,12 @@ function BogotaCadastrePage({ data }: { data: CadastralReportData }) {
       {quality.length > 0 && <ReportTableRow label="Calificación (códigos)" value={quality.slice(0, 4).map(([key, value]) => `${key} ${value}`).join(" · ")} detail={quality.slice(4).map(([key, value]) => `${key} ${value}`).join(" · ") || "Estructura, acabados, baño y cocina"}/>}
     </View>
     <Text style={styles.sourceNote}>Fuente: archivo de Catastro Bogotá (UAECD / IDECA) cargado por el administrador. Se muestran los campos clave del predio; los códigos de calificación se reportan tal como los entrega la fuente. No reemplaza el certificado catastral ni el certificado de tradición y libertad.</Text>
-    <Footer data={data}/>
-  </Page>;
+  </ReportPage>;
 }
 
 const showcase = StyleSheet.create({
-  hero: { width: "100%", height: 236, objectFit: "cover", borderRadius: 6 },
-  heroPlaceholder: { width: "100%", height: 236, backgroundColor: forest, borderRadius: 6, padding: 22, justifyContent: "flex-end", gap: 6 },
+  hero: { width: "100%", height: 220, objectFit: "cover", borderRadius: 6 },
+  heroPlaceholder: { width: "100%", height: 220, backgroundColor: forest, borderRadius: 6, padding: 22, justifyContent: "flex-end", gap: 6 },
   thumbs: { flexDirection: "row", gap: 6, marginTop: 6 },
   thumb: { flex: 1, height: 74, objectFit: "cover", borderRadius: 4 },
   titleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 14, gap: 16 },
@@ -253,13 +252,20 @@ const showcase = StyleSheet.create({
   feature: { width: "48.8%", flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: pale, borderRadius: 4, paddingVertical: 6, paddingHorizontal: 8 },
   featureDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: gold },
   featureText: { color: ink, fontSize: 8, flex: 1 },
+  adminFee: { color: muted, fontSize: 7.5, textAlign: "right", marginTop: 3 },
   pricePill: { marginTop: 10, alignSelf: "flex-start", backgroundColor: forest, color: "#fff", fontSize: 9, fontFamily: "Helvetica-Bold", paddingVertical: 6, paddingHorizontal: 12, borderRadius: 12 },
 });
+
+function priceLabelFor(data: CadastralReportData) {
+  return data.subjectProperty.operation === "arriendo" ? "CANON MENSUAL" : "PRECIO DE OFERTA";
+}
 
 function PropertyShowcasePage({ data }: { data: CadastralReportData }) {
   const property = data.subjectProperty;
   const text = layoutDescription(property.description);
   const photos = property.galleryImagesBase64;
+  const textPrice = parsePesoAmount(text.price);
+  const priceDiffers = textPrice !== null && property.price > 0 && Math.abs(textPrice - property.price) / property.price > 0.005;
   const facts: Array<[string, string]> = [
     [property.listedAreaM2 ? `${property.listedAreaM2.toLocaleString("es-CO")} m²` : "s/d", "ÁREA"],
     [`${property.bedrooms}`, "HABITACIONES"],
@@ -267,32 +273,145 @@ function PropertyShowcasePage({ data }: { data: CadastralReportData }) {
     [`${property.garages}`, "PARQUEADEROS"],
     [property.stratum.replace("Estrato ", "") || "s/d", "ESTRATO"],
   ];
-  return <Page size="A4" style={styles.page}>
-    <ReportHeader section="PRESENTACIÓN DEL INMUEBLE" data={data}/>
-    {property.mainImageBase64
-      ? <Image src={property.mainImageBase64} style={showcase.hero}/>
-      : <View style={showcase.heroPlaceholder}><Text style={{ color: "#e2c77f", fontSize: 7, letterSpacing: 1.2 }}>SIN FOTOGRAFÍA REGISTRADA DEL INMUEBLE</Text><Text style={{ color: "#fff", fontSize: 13 }}>{property.title}</Text></View>}
-    {photos.length > 1 && <View style={showcase.thumbs}>{photos.slice(1, 5).map((photo, index) => <Image key={index} src={photo} style={showcase.thumb}/>)}</View>}
-    <View style={showcase.titleRow}>
-      <View style={{ flex: 1 }}>
-        <Text style={showcase.kicker}>{property.type.toUpperCase()}</Text>
-        <Text style={showcase.title}>{property.title}</Text>
-        <Text style={showcase.address}>{property.address}</Text>
+  return <ReportPage data={data} section="PRESENTACIÓN DEL INMUEBLE">
+    <View wrap={false}>
+      {property.mainImageBase64
+        ? <Image src={property.mainImageBase64} style={showcase.hero}/>
+        : <View style={showcase.heroPlaceholder}><Text style={{ color: "#e2c77f", fontSize: 7, letterSpacing: 1.2 }}>SIN FOTOGRAFÍA REGISTRADA DEL INMUEBLE</Text><Text style={{ color: "#fff", fontSize: 13 }}>{property.title}</Text></View>}
+      {photos.length > 1 && <View style={showcase.thumbs}>{photos.slice(1, 5).map((photo, index) => <Image key={index} src={photo} style={showcase.thumb}/>)}</View>}
+      <View style={showcase.titleRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={showcase.kicker}>{property.type.toUpperCase()} · {property.operation === "arriendo" ? "EN ARRIENDO" : "EN VENTA"}</Text>
+          <Text style={showcase.title}>{property.title}</Text>
+          <Text style={showcase.address}>{property.address}</Text>
+        </View>
+        <View><Text style={showcase.priceLabel}>{priceLabelFor(data)}</Text><Text style={showcase.price}>{cop(property.price)}</Text>{text.adminFee && <Text style={showcase.adminFee}>Administración: {cop(parsePesoAmount(text.adminFee))} / mes</Text>}</View>
       </View>
-      <View><Text style={showcase.priceLabel}>PRECIO DE OFERTA</Text><Text style={showcase.price}>{cop(property.price)}</Text></View>
+      <View style={showcase.facts}>{facts.map(([value, label], index) => <View key={label} style={[showcase.fact, index === facts.length - 1 ? showcase.factLast : {}]}><Text style={showcase.factValue}>{value}</Text><Text style={showcase.factLabel}>{label}</Text></View>)}</View>
     </View>
-    <View style={showcase.facts}>{facts.map(([value, label], index) => <View key={label} style={[showcase.fact, index === facts.length - 1 ? showcase.factLast : {}]}><Text style={showcase.factValue}>{value}</Text><Text style={showcase.factLabel}>{label}</Text></View>)}</View>
-    {text.headline && <Text style={showcase.headline}>{text.headline}</Text>}
-    {!text.headline && (text.paragraphs.length > 0 || text.features.length > 0) && <Text style={showcase.headline}>Sobre este inmueble</Text>}
+    <View minPresenceAhead={60}>
+      <Text style={showcase.headline}>{text.headline || "Sobre este inmueble"}</Text>
+    </View>
     {text.questions.map((question, index) => <Text key={`q${index}`} style={showcase.question}>{question}</Text>)}
     {text.paragraphs.map((paragraph, index) => <Text key={`p${index}`} style={showcase.paragraph}>{paragraph}</Text>)}
     {text.features.length > 0 && <View wrap={false}>
       <Text style={showcase.featuresTitle}>LO QUE DESTACA</Text>
-      <View style={showcase.features}>{text.features.slice(0, 12).map((feature, index) => <View key={`f${index}`} style={showcase.feature}><View style={showcase.featureDot}/><Text style={showcase.featureText}>{feature}</Text></View>)}</View>
+      <View style={showcase.features}>{text.features.slice(0, 14).map((feature, index) => <View key={`f${index}`} style={showcase.feature}><View style={showcase.featureDot}/><Text style={showcase.featureText}>{feature}</Text></View>)}</View>
     </View>}
-    {text.price && <Text style={showcase.pricePill}>{text.price}</Text>}
-    <Footer data={data}/>
-  </Page>;
+    {!text.headline && !text.paragraphs.length && !text.features.length && <Text style={showcase.paragraph}>El inmueble aún no tiene una descripción comercial registrada.</Text>}
+    {priceDiffers && <View style={[styles.callout, { marginTop: 10 }]} wrap={false}><Text style={styles.calloutText}>La descripción del anuncio menciona {cop(textPrice)}; este informe usa el precio registrado en el catálogo ({cop(property.price)}). Confirma el valor vigente antes de presentar una oferta.</Text></View>}
+  </ReportPage>;
+}
+
+type Status = "ok" | "declared" | "pending";
+const STATUS_LABEL: Record<Status, string> = { ok: "VERIFICADO", declared: "DECLARADO", pending: "PENDIENTE" };
+const STATUS_COLOR: Record<Status, string> = { ok: "#187344", declared: "#8a6a2c", pending: "#b4561f" };
+
+const decision = StyleSheet.create({
+  title: { color: forest, fontSize: 20, fontFamily: "Helvetica-Bold", marginBottom: 4 },
+  lead: { color: muted, fontSize: 8.5, lineHeight: 1.5, marginBottom: 12 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 14 },
+  card: { width: "32.4%", backgroundColor: pale, borderTopWidth: 2, borderTopColor: gold, padding: 9, minHeight: 58 },
+  cardLabel: { color: muted, fontSize: 6.3, letterSpacing: 0.6, marginBottom: 5, fontFamily: "Helvetica-Bold" },
+  cardValue: { color: forest, fontSize: 11, fontFamily: "Helvetica-Bold", marginBottom: 3 },
+  cardNote: { color: muted, fontSize: 6.8, lineHeight: 1.35 },
+  row: { flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: line, paddingVertical: 5.5, paddingHorizontal: 4 },
+  rowHead: { backgroundColor: "#eef1f3" },
+  item: { width: "30%", fontSize: 7.6, fontFamily: "Helvetica-Bold", color: ink, paddingRight: 6 },
+  status: { width: "15%", fontSize: 6.5, fontFamily: "Helvetica-Bold", letterSpacing: 0.5 },
+  action: { width: "55%", fontSize: 7.3, color: ink, lineHeight: 1.35 },
+  headText: { fontSize: 6.5, color: muted, fontFamily: "Helvetica-Bold", letterSpacing: 0.6 },
+  steps: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },
+  step: { width: "32.4%", borderLeftWidth: 2, borderLeftColor: gold, paddingLeft: 7, paddingVertical: 3, marginBottom: 6 },
+  stepNumber: { color: gold, fontSize: 11, fontFamily: "Helvetica-Bold" },
+  stepTitle: { color: forest, fontSize: 8, fontFamily: "Helvetica-Bold", marginTop: 1, marginBottom: 2 },
+  stepText: { color: ink, fontSize: 6.9, lineHeight: 1.4 },
+});
+
+function DecisionSummaryPage({ data }: { data: CadastralReportData }) {
+  const property = data.subjectProperty;
+  const official = data.officialData;
+  const text = layoutDescription(property.description);
+  const sale = property.operation === "venta";
+  const adminFee = parsePesoAmount(text.adminFee);
+  const textPrice = parsePesoAmount(text.price);
+  const pricePerM2 = sale && property.listedAreaM2 > 0 ? property.price / property.listedAreaM2 : null;
+  const appraisalRatio = sale && official.cadastralAppraisal && official.cadastralAppraisal > 1000 ? property.price / official.cadastralAppraisal : null;
+  const nearest = (group: string) => data.neighbourhood.groups.find(item => item.group === group && item.nearest);
+  const cards: Array<[string, string, string]> = [
+    [priceLabelFor(data), cop(property.price), sale ? "Valor registrado en el catálogo" : "Valor mensual registrado"],
+    [sale ? "PRECIO POR M²" : "ÁREA DECLARADA", sale ? (pricePerM2 ? cop(Math.round(pricePerM2)) : "Sin dato") : areaLabel(property.listedAreaM2), sale ? `Sobre ${areaLabel(property.listedAreaM2)} declarados` : "Según la ficha del inmueble"],
+    ["AVALÚO CATASTRAL", cop(official.cadastralAppraisal && official.cadastralAppraisal > 1000 ? official.cadastralAppraisal : null), appraisalRatio ? `Precio = ${appraisalRatio.toLocaleString("es-CO", { maximumFractionDigits: 2 })} veces el avalúo (referencia fiscal)` : "Referencia fiscal, no comercial"],
+    ["ADMINISTRACIÓN", adminFee ? `${cop(adminFee)} / mes` : "Sin dato", adminFee ? "Según el anuncio; confirmar con paz y salvo" : "Solicitar al vendedor o a la administración"],
+    [sale ? "CUOTA MENSUAL ESTIMADA" : "ESTRATO", sale ? (data.financialSimulation ? cop(Math.round(data.financialSimulation.monthlyPayment)) : "Sin simulación") : property.stratum, sale ? (data.financialSimulation ? `${data.financialSimulation.downPaymentPercent.toFixed(0)}% inicial · ${data.financialSimulation.termYears} años · ${data.financialSimulation.annualEffectiveRate.toFixed(1)}% E.A.` : "Genera el informe desde la calculadora") : "Declarado en la ficha"],
+    ["ENTORNO (1.000 M)", data.neighbourhood.available ? `${data.neighbourhood.groups.reduce((sum, group) => sum + group.count, 0)} servicios` : "Sin inventario", [nearest("supermarket"), nearest("transit_station") || nearest("bus_stop"), nearest("pharmacy")].filter(Boolean).map(group => `${group!.label.split(" (")[0].split(" y ")[0]} a ${formatDistance(group!.nearest!.distanceMeters)}`).join(" · ") || "Ver página de entorno"],
+  ];
+
+  const hasId = [property.legal.chip, property.legal.nationalCadastralNumber, property.legal.cadastralId].some(value => value && !/^No (registrado|disponible)$/.test(value));
+  const officialOk = official.lookupMethod === "import" || (official.recordFound === true && official.lookupMethod !== "none");
+  const areaOfficial = official.officialBuiltArea ?? official.officialLotArea;
+  const areaGap = areaOfficial && property.listedAreaM2 ? Math.abs(areaOfficial - property.listedAreaM2) / property.listedAreaM2 : null;
+  const checklist: Array<[string, Status, string]> = [
+    ["Identificación catastral", officialOk ? "ok" : hasId ? "declared" : "pending", officialOk ? `Contrastada con ${official.lookupMethod === "import" ? "Catastro Bogotá" : "el IGAC"}.` : hasId ? "Registrada en la ficha; validar con certificado catastral." : "Solicitar CHIP / número predial al propietario."],
+    ["Matrícula inmobiliaria", property.legal.realEstateId !== "No registrado" ? "declared" : "pending", "Pedir certificado de tradición y libertad (vigencia menor a 30 días) para estudio de títulos, gravámenes y embargos."],
+    ["Área del inmueble", areaGap === null ? "declared" : areaGap <= 0.1 ? "ok" : "pending", areaGap === null ? "Solo área declarada; confirmar con escritura o certificado catastral." : areaGap <= 0.1 ? `Coincide con el dato oficial (${areaLabel(areaOfficial)}).` : `Diferencia de ${Math.round(areaGap * 100)}% con el dato oficial (${areaLabel(areaOfficial)}); aclarar antes de ofertar.`],
+    ["Precio publicado", textPrice !== null && Math.abs(textPrice - property.price) / Math.max(property.price, 1) > 0.005 ? "pending" : "declared", textPrice !== null && Math.abs(textPrice - property.price) / Math.max(property.price, 1) > 0.005 ? `El anuncio dice ${cop(textPrice)} y el catálogo ${cop(property.price)}: confirmar valor vigente.` : "Valor de oferta del catálogo; negociable según estudio de mercado."],
+    ["Ubicación georreferenciada", property.coordinates ? "ok" : "pending", property.coordinates ? "Punto validado en el mapa del informe." : "Registrar coordenadas del predio."],
+    ["Impuestos y administración", "pending", "Solicitar paz y salvo de predial, valorización y administración (si es propiedad horizontal)."],
+    ["Norma urbana y riesgos", "pending", "Consultar uso del suelo y amenazas en la secretaría de planeación antes de reformas o cambios de uso."],
+  ];
+  const steps: Array<[string, string]> = sale ? [
+    ["Visita y verificación", "Recorrido del inmueble, estado de acabados y validación de esta ficha."],
+    ["Oferta y negociación", "Oferta por escrito con precio, forma de pago y fechas."],
+    ["Promesa de compraventa", "Documento firmado con arras, plazos, cláusula penal y fecha de escritura."],
+    ["Estudio de títulos y crédito", "Certificado de tradición, avalúo comercial y aprobación del banco si hay financiación."],
+    ["Escritura pública", "Firma en notaría, pago de gastos notariales, beneficencia y registro."],
+    ["Registro y entrega", "Inscripción en la oficina de registro, paz y salvos y acta de entrega."],
+  ] : [
+    ["Visita y verificación", "Recorrido del inmueble y revisión de esta ficha."],
+    ["Solicitud y estudio", "Documentos del arrendatario y estudio de la aseguradora o codeudores."],
+    ["Contrato de arrendamiento", "Canon, incrementos, duración, depósito y servicios incluidos."],
+    ["Inventario", "Acta con estado del inmueble, fotos y lectura de servicios."],
+    ["Entrega", "Firma, pago del primer canon y entrega de llaves."],
+    ["Seguimiento", "Pagos, mantenimiento y renovación del contrato."],
+  ];
+  return <ReportPage data={data} section={sale ? "FICHA DE DECISIÓN PARA LA COMPRAVENTA" : "FICHA DE DECISIÓN PARA EL ARRIENDO"}>
+    <Text style={decision.title}>{property.title}</Text>
+    <Text style={decision.lead}>Resumen de las cifras clave, el estado de la información y la ruta para {sale ? "iniciar la compraventa" : "formalizar el arriendo"}. Cada dato indica si está verificado con una fuente oficial, si fue declarado en la ficha o si falta un documento.</Text>
+    <View style={decision.grid}>{cards.map(([label, value, note]) => <View key={label} style={decision.card}><Text style={decision.cardLabel}>{label}</Text><Text style={decision.cardValue}>{value}</Text><Text style={decision.cardNote}>{note}</Text></View>)}</View>
+    <Text style={styles.reportSectionTitle}>ESTADO DEL EXPEDIENTE</Text>
+    <View style={{ marginBottom: 12 }}>
+      <View style={[decision.row, decision.rowHead]}><Text style={[decision.item, decision.headText]}>ASPECTO</Text><Text style={[decision.status, decision.headText]}>ESTADO</Text><Text style={[decision.action, decision.headText]}>QUÉ SIGNIFICA / SIGUIENTE ACCIÓN</Text></View>
+      {checklist.map(([item, status, action]) => <View key={item} style={decision.row} wrap={false}><Text style={decision.item}>{item}</Text><Text style={[decision.status, { color: STATUS_COLOR[status] }]}>{STATUS_LABEL[status]}</Text><Text style={decision.action}>{action}</Text></View>)}
+    </View>
+    <View wrap={false}>
+      <Text style={styles.reportSectionTitle}>{sale ? "RUTA DE LA COMPRAVENTA" : "RUTA DEL ARRIENDO"}</Text>
+      <View style={decision.steps}>{steps.map(([title, body], index) => <View key={title} style={decision.step}><Text style={decision.stepNumber}>{String(index + 1).padStart(2, "0")}</Text><Text style={decision.stepTitle}>{title}</Text><Text style={decision.stepText}>{body}</Text></View>)}</View>
+    </View>
+  </ReportPage>;
+}
+
+const DOCUMENTS = [
+  ["Certificado de tradición y libertad", "Oficina de Registro (SNR), vigencia menor a 30 días"],
+  ["Escritura pública de adquisición", "Título del vendedor y linderos"],
+  ["Certificado catastral", "Catastro municipal / UAECD / IGAC"],
+  ["Paz y salvo de impuesto predial", "Secretaría de Hacienda del municipio"],
+  ["Paz y salvo de valorización", "Entidad de valorización del municipio"],
+  ["Paz y salvo de administración", "Y reglamento de propiedad horizontal"],
+  ["Recibos de servicios públicos", "Al día, para la entrega"],
+  ["Documento de identidad del vendedor", "Certificado de existencia si es persona jurídica"],
+];
+
+function DocumentsChecklist() {
+  return <View wrap={false} style={{ marginTop: 6 }}>
+    <Text style={styles.reportSectionTitle}>DOCUMENTOS PARA LA COMPRAVENTA</Text>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+      {DOCUMENTS.map(([name, detail]) => <View key={name} style={{ width: "49.2%", flexDirection: "row", gap: 7, alignItems: "flex-start", paddingVertical: 4 }}>
+        <View style={{ width: 9, height: 9, borderWidth: 1, borderColor: forest, marginTop: 1 }}/>
+        <View style={{ flex: 1 }}><Text style={{ fontSize: 7.6, fontFamily: "Helvetica-Bold", color: ink }}>{name}</Text><Text style={{ fontSize: 6.8, color: muted, marginTop: 1 }}>{detail}</Text></View>
+      </View>)}
+    </View>
+  </View>;
 }
 
 const near = StyleSheet.create({
@@ -313,13 +432,13 @@ function NeighbourhoodSection({ data }: { data: CadastralReportData }) {
   const area = data.neighbourhood;
   const radius = area.radiusMeters.toLocaleString("es-CO");
   if (!area.available) {
-    return <View wrap={false}><Text style={styles.reportSectionTitle}>04 · ENTORNO INMEDIATO ({radius} M)</Text>
+    return <View wrap={false}><Text style={styles.reportSectionTitle}>02B · ENTORNO INMEDIATO ({radius} M)</Text>
       <Text style={near.empty}>El inventario de servicios cercanos (centros comerciales, supermercados, droguerías, transporte, colegios e iglesias) se actualiza desde OpenStreetMap al sincronizar el inmueble en el panel de administración y aún no está disponible para esta ficha.</Text></View>;
   }
   const groups = area.groups.filter(group => group.count > 0);
   const missing = area.groups.filter(group => group.count === 0).map(group => group.label.split(" (")[0].toLowerCase());
   return <View>
-    <Text style={styles.reportSectionTitle}>04 · ENTORNO INMEDIATO ({radius} M)</Text>
+    <Text style={styles.reportSectionTitle}>02B · ENTORNO INMEDIATO ({radius} M)</Text>
     <Text style={near.intro}>Servicios registrados en OpenStreetMap dentro de un radio de {radius} m. Distancias en línea recta desde el punto del inmueble; la cobertura de la fuente puede variar por sector.</Text>
     <View style={[near.row, near.head]}><Text style={[near.cellGroup, near.headText]}>CATEGORÍA</Text><Text style={[near.cellCount, near.headText]}>EN {radius} M</Text><Text style={[near.cellName, near.headText]}>MÁS CERCANO</Text><Text style={[near.cellDistance, near.headText]}>DISTANCIA</Text></View>
     {groups.map(group => <View key={group.group} style={near.row} wrap={false}>
@@ -389,10 +508,22 @@ function ReportTableRow({ label, value, detail = "", darkMode = false }: { label
 }
 
 function ReportHeader({ section, data, darkMode = false }: { section: string; data: CadastralReportData; darkMode?: boolean }) {
-  return <View style={darkMode ? styles.financeReportHeader : styles.reportHeader}>
+  return <View style={darkMode ? styles.financeReportHeader : styles.reportHeader} fixed>
     <View style={styles.reportBrand}><Text style={darkMode ? styles.financeBrandMark : styles.reportBrandMark}>DB</Text><View><Text style={darkMode ? styles.financeBrandName : styles.reportBrandName}>DAVID BASTO REAL ESTATE</Text><Text style={darkMode ? styles.financeBrandSub : styles.reportBrandSub}>{section}</Text></View></View>
     <View style={darkMode ? styles.financeHeaderMeta : styles.reportHeaderMeta}><Text>{data.metadata.reportId}</Text><Text>{dateLabel(data.metadata.issueDate)}</Text></View>
   </View>;
+}
+
+/**
+ * Every inner page: header and footer are `fixed` and declared before the content,
+ * so react-pdf repeats both on continuation pages when a section overflows.
+ */
+function ReportPage({ data, section, darkMode = false, children }: { data: CadastralReportData; section: string; darkMode?: boolean; children: ReactNode }) {
+  return <Page size="A4" style={darkMode ? styles.finance : styles.page}>
+    <Footer data={data} darkMode={darkMode}/>
+    <ReportHeader section={section} data={data} darkMode={darkMode}/>
+    {children}
+  </Page>;
 }
 
 export default function ValuationReportDocument({ data }: { data: CadastralReportData }) {
@@ -409,7 +540,7 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
       <Text style={styles.coverTitle}>Estudio Catastral,{"\n"}Territorial y Plan{"\n"}de Inversión</Text>
       <Text style={styles.coverAddress}>{property.title} · {data.officialData.municipality || property.address}</Text>
       <View style={styles.coverIdentity}>
-        <View style={styles.coverIdentityCell}><Text style={styles.coverMetaLabel}>VALOR DEL INMUEBLE</Text><Text style={styles.coverMetaValue}>{cop(property.price)}</Text></View>
+        <View style={styles.coverIdentityCell}><Text style={styles.coverMetaLabel}>{property.operation === "arriendo" ? "CANON MENSUAL" : "PRECIO DE OFERTA"}</Text><Text style={styles.coverMetaValue}>{cop(property.price)}</Text></View>
         <View style={styles.coverIdentityCell}><Text style={styles.coverMetaLabel}>MUNICIPIO · DIVIPOLA</Text><Text style={styles.coverMetaValue}>{data.officialData.municipality || property.address} · {property.municipalityCode || "Sin validar"}</Text></View>
         <View style={styles.coverIdentityCell}><Text style={styles.coverMetaLabel}>CÓDIGO DE INFORME</Text><Text style={styles.coverMetaValue}>{data.metadata.reportId}</Text></View>
         <View style={styles.coverIdentityCell}><Text style={styles.coverMetaLabel}>FECHA DE EMISIÓN</Text><Text style={styles.coverMetaValue}>{dateLabel(data.metadata.issueDate)}</Text></View>
@@ -420,39 +551,15 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
       <View style={styles.coverFooter}><Text>Preparado por: David Basto · Ing. Civil · Asesor Inmobiliario</Text><Text>Consultoría Inmobiliaria e Inteligencia Territorial</Text></View>
     </Page>
 
-    <Page size="A4" style={styles.finance}>
-      <ReportHeader section="ANÁLISIS DE INVERSIÓN Y CORRIDA FINANCIERA" data={data} darkMode/>
-      {simulation ? <>
-        <View style={styles.reportMetrics}>
-          {[[`CUOTA INICIAL (${simulation.downPaymentPercent.toFixed(0)}%)`,money(simulation.downPaymentValue),"Recursos propios"],["CAPITAL FINANCIADO",money(simulation.financedCapital),"Saldo proyectado"],["CUOTA MENSUAL ESTIMADA",money(simulation.monthlyPayment),`Tasa E.A. ${simulation.annualEffectiveRate.toFixed(2)}%`],["FLUJO MENSUAL ESTIMADO",money(simulation.monthlyCashFlow),simulation.estimatedRent > 0 ? "Después de cuota de crédito" : "Sin ingreso de arriendo"]].map(([label,value,note],index)=><View key={label} style={styles.reportMetric}><Text style={styles.reportMetricLabel}>{label}</Text><Text style={[styles.reportMetricValue,index===3?{color:monthlyCashColor}:{}]}>{value}</Text><Text style={styles.reportMetricNote}>{note}</Text></View>)}
-        </View>
-        <Text style={styles.financeSectionTitle}>01 · CÁLCULOS EJECUTADOS EN LA CALCULADORA DE INVERSIÓN</Text>
-        <View style={styles.financeTable}>
-          <View style={[styles.financeTableRow,styles.financeTableHead]}><Text style={[styles.financeTableCell,styles.financeTableLabel]}>VARIABLE DEL ANÁLISIS</Text><Text style={styles.financeTableCell}>VALOR / PORCENTAJE CALCULADO</Text><Text style={styles.financeTableCell}>DETALLE FINANCIERO</Text></View>
-          <ReportTableRow label="Valor del inmueble" value={money(simulation.propertyValue)} detail="Precio registrado en el catálogo al generar el informe" darkMode/>
-          <ReportTableRow label="Porcentaje de cuota inicial" value={`${simulation.downPaymentPercent.toFixed(2)}%`} detail="Porcentaje seleccionado por el usuario" darkMode/>
-          <ReportTableRow label="Valor de cuota inicial" value={money(simulation.downPaymentValue)} detail="Valor del inmueble × porcentaje inicial" darkMode/>
-          <ReportTableRow label="Capital financiado" value={money(simulation.financedCapital)} detail="Valor del inmueble menos cuota inicial" darkMode/>
-          <ReportTableRow label="Tasa efectiva anual (E.A.)" value={`${simulation.annualEffectiveRate.toFixed(2)}% E.A.`} detail="Convertida a tasa efectiva mensual para amortización" darkMode/>
-          <ReportTableRow label="Plazo de financiación" value={`${simulation.termYears} años (${simulation.termYears * 12} meses)`} detail="Amortización estimada de cuota fija" darkMode/>
-          <ReportTableRow label="Cuota mensual del crédito" value={`${money(simulation.monthlyPayment)} / mes`} detail="Cálculo matemático, sin seguros ni cargos bancarios" darkMode/>
-          <ReportTableRow label="Arriendo mensual estimado" value={`${money(simulation.estimatedRent)} / mes`} detail="Valor ingresado por el usuario" darkMode/>
-          <ReportTableRow label="Rentabilidad bruta anual" value={`${simulation.grossAnnualYield.toFixed(2)}%`} detail="Arriendo mensual × 12 / valor del inmueble" darkMode/>
-          <ReportTableRow label="Flujo neto mensual proyectado" value={`${money(simulation.monthlyCashFlow)} / mes`} detail="Arriendo estimado menos cuota de crédito" darkMode/>
-        </View>
-        <View style={styles.callout}><Text style={styles.calloutText}>El flujo resta la cuota del crédito al arriendo estimado. No incluye administración, impuestos, seguros, mantenimiento, vacancia ni otros costos. No se agregan escenarios de renta por zona sin una fuente configurable y verificada.</Text></View>
-      </> : <View style={styles.callout}><Text style={styles.calloutText}>No se recibió una simulación. Genera el informe desde la calculadora del inmueble para incluir la corrida financiera vigente.</Text></View>}
-      <Footer data={data}/>
-    </Page>
+    <DecisionSummaryPage data={data}/>
 
     <PropertyShowcasePage data={data}/>
 
-    <Page size="A4" style={styles.page}>
-      <ReportHeader section="IDENTIFICACIÓN PREDIAL & CONTEXTO CATASTRAL" data={data}/>
+    <ReportPage data={data} section="01 · IDENTIFICACIÓN PREDIAL Y DOCUMENTOS">
       <View style={styles.reportMetrics}>
         {[["AVALÚO CATASTRAL",cop(data.officialData.cadastralAppraisal),"Referencia fiscal"],["ÁREA DE TERRENO",areaLabel(data.officialData.officialLotArea),"Fuente catastral"],["ÁREA CONSTRUIDA",areaLabel(data.officialData.officialBuiltArea),"Dato oficial disponible"],["MÉTODO DE CONSULTA",data.officialData.lookupMethod === "cadastral_id" ? "Número predial" : data.officialData.lookupMethod === "coordinates" ? "Coordenadas" : data.officialData.lookupMethod === "import" ? "Catastro Bogotá" : "Sin consulta","Identificador / punto"]].map(([label,value,note])=><View key={label} style={styles.reportMetric}><Text style={styles.reportMetricLabel}>{label}</Text><Text style={styles.reportMetricValue}>{value}</Text><Text style={styles.reportMetricNote}>{note}</Text></View>)}
       </View>
-      <Text style={styles.reportSectionTitle}>02 · IDENTIFICACIÓN PREDIAL & INFORMACIÓN CATASTRAL</Text>
+      <Text style={styles.reportSectionTitle}>01 · IDENTIFICACIÓN PREDIAL E INFORMACIÓN CATASTRAL</Text>
       <View style={styles.reportTable}>
         <View style={[styles.reportRow,styles.reportTableHead]}><Text style={[styles.reportCell,styles.reportLabel]}>PARÁMETRO PREDIAL</Text><Text style={styles.reportCell}>FICHA DEL INMUEBLE</Text><Text style={styles.reportCell}>DATO CATASTRAL / FUENTE</Text></View>
         <ReportTableRow label="Tipo / Destinación" value={property.type} detail={data.officialData.economicDestination || "No disponible"}/>
@@ -471,31 +578,54 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
         {data.officialData.buildings.length > 0 && <ReportTableRow label="Construcciones catastrales" value={`${data.officialData.buildings.length} unidad(es)`} detail={data.officialData.buildings.slice(0, 3).map(item => `${item.use}${item.areaM2 !== null ? ` ${areaLabel(item.areaM2)}` : ""}${item.floors ? ` · ${item.floors} piso(s)` : ""}`).join(" | ")}/>}
       </View>
       {property.dossierSections.length > 0 && <View style={styles.section} wrap={false}><Text style={styles.reportSectionTitle}>CARACTERÍSTICAS Y DISTRIBUCIÓN</Text><View style={{ flexDirection: "row", gap: 10 }}>{property.dossierSections.slice(0, 3).map((section, index) => <View key={`${section.title}-${index}`} style={{ flex: 1 }}><Text style={{ color: forest, fontSize: 7, fontFamily: "Helvetica-Bold", marginBottom: 2 }}>{section.title}</Text>{section.description && <Text style={{ color: muted, fontSize: 6.5, lineHeight: 1.25 }}>{section.description}</Text>}{section.items?.slice(0, 4).map((item, itemIndex) => <Text key={`${index}-${itemIndex}`} style={{ color: ink, fontSize: 6.5, lineHeight: 1.2 }}>• {item}</Text>)}</View>)}</View></View>}
+      {property.operation === "venta" && <DocumentsChecklist/>}
       <Text style={styles.sourceNote}>Los datos oficiales (IGAC/DANE vía Croma) se consultan una sola vez, al registrar el inmueble, y quedan guardados en la plataforma; este informe no realiza consultas externas a esas fuentes. El avalúo catastral es una referencia fiscal, no un avalúo comercial. Si una fuente no responde o no encuentra el predio, se indica “Sin dato”.</Text>
-      <Footer data={data}/>
-    </Page>
+    </ReportPage>
+
 
     <BogotaCadastrePage data={data}/>
 
-    <Page size="A4" style={styles.page}>
-      <ReportHeader section="UBICACIÓN Y ENTORNO INMEDIATO" data={data}/>
-      <Text style={styles.reportSectionTitle}>03 · UBICACIÓN Y RADIO DE ANÁLISIS</Text>
+    <ReportPage data={data} section="02 · UBICACIÓN Y ENTORNO INMEDIATO">
+      <Text style={styles.reportSectionTitle}>02 · UBICACIÓN Y RADIO DE ANÁLISIS</Text>
       {property.staticMapBase64 ? <Image src={property.staticMapBase64} style={styles.reportMap}/> : <View style={[styles.reportMap,styles.reportMapPlaceholder]}><Text>Mapa no disponible: {property.mapUnavailableReason || "causa no identificada"} · Radio de análisis {data.geoSpatialContext.poiSearchRadiusUsed.toLocaleString("es-CO")} m</Text></View>}
       {property.staticMapBase64 && <Text style={styles.reportMapCaption}>Punto dorado: inmueble · círculo: radio de análisis de {data.geoSpatialContext.poiSearchRadiusUsed.toLocaleString("es-CO")} m · puntos azules: servicios más cercanos (OpenStreetMap). {property.mapAttribution || ""}</Text>}
       <NeighbourhoodSection data={data}/>
-      <Footer data={data}/>
-    </Page>
+    </ReportPage>
 
-    <Page size="A4" style={styles.page}>
-      <ReportHeader section="NORMA, PERFIL MUNICIPAL Y FUENTES PÚBLICAS" data={data}/>
-      <Text style={styles.reportSectionTitle}>05 · NORMA URBANA (POT) Y RIESGOS</Text>
+
+    <ReportPage data={data} section="03 · ANÁLISIS DE INVERSIÓN Y CORRIDA FINANCIERA" darkMode>
+      {simulation ? <>
+        <View style={styles.reportMetrics}>
+          {[[`CUOTA INICIAL (${simulation.downPaymentPercent.toFixed(0)}%)`,money(simulation.downPaymentValue),"Recursos propios"],["CAPITAL FINANCIADO",money(simulation.financedCapital),"Saldo proyectado"],["CUOTA MENSUAL ESTIMADA",money(simulation.monthlyPayment),`Tasa E.A. ${simulation.annualEffectiveRate.toFixed(2)}%`],["FLUJO MENSUAL ESTIMADO",money(simulation.monthlyCashFlow),simulation.estimatedRent > 0 ? "Después de cuota de crédito" : "Sin ingreso de arriendo"]].map(([label,value,note],index)=><View key={label} style={styles.reportMetric}><Text style={styles.reportMetricLabel}>{label}</Text><Text style={[styles.reportMetricValue,index===3?{color:monthlyCashColor}:{}]}>{value}</Text><Text style={styles.reportMetricNote}>{note}</Text></View>)}
+        </View>
+        <Text style={styles.financeSectionTitle}>03 · CÁLCULOS EJECUTADOS EN LA CALCULADORA DE INVERSIÓN</Text>
+        <View style={styles.financeTable}>
+          <View style={[styles.financeTableRow,styles.financeTableHead]}><Text style={[styles.financeTableCell,styles.financeTableLabel]}>VARIABLE DEL ANÁLISIS</Text><Text style={styles.financeTableCell}>VALOR / PORCENTAJE CALCULADO</Text><Text style={styles.financeTableCell}>DETALLE FINANCIERO</Text></View>
+          <ReportTableRow label="Valor del inmueble" value={money(simulation.propertyValue)} detail="Precio registrado en el catálogo al generar el informe" darkMode/>
+          <ReportTableRow label="Porcentaje de cuota inicial" value={`${simulation.downPaymentPercent.toFixed(2)}%`} detail="Porcentaje seleccionado por el usuario" darkMode/>
+          <ReportTableRow label="Valor de cuota inicial" value={money(simulation.downPaymentValue)} detail="Valor del inmueble × porcentaje inicial" darkMode/>
+          <ReportTableRow label="Capital financiado" value={money(simulation.financedCapital)} detail="Valor del inmueble menos cuota inicial" darkMode/>
+          <ReportTableRow label="Tasa efectiva anual (E.A.)" value={`${simulation.annualEffectiveRate.toFixed(2)}% E.A.`} detail="Convertida a tasa efectiva mensual para amortización" darkMode/>
+          <ReportTableRow label="Plazo de financiación" value={`${simulation.termYears} años (${simulation.termYears * 12} meses)`} detail="Amortización estimada de cuota fija" darkMode/>
+          <ReportTableRow label="Cuota mensual del crédito" value={`${money(simulation.monthlyPayment)} / mes`} detail="Cálculo matemático, sin seguros ni cargos bancarios" darkMode/>
+          <ReportTableRow label="Arriendo mensual estimado" value={`${money(simulation.estimatedRent)} / mes`} detail="Valor ingresado por el usuario" darkMode/>
+          <ReportTableRow label="Rentabilidad bruta anual" value={`${simulation.grossAnnualYield.toFixed(2)}%`} detail="Arriendo mensual × 12 / valor del inmueble" darkMode/>
+          <ReportTableRow label="Flujo neto mensual proyectado" value={`${money(simulation.monthlyCashFlow)} / mes`} detail="Arriendo estimado menos cuota de crédito" darkMode/>
+        </View>
+        <View style={styles.callout}><Text style={styles.calloutText}>El flujo resta la cuota del crédito al arriendo estimado. No incluye administración, impuestos, seguros, mantenimiento, vacancia ni otros costos. No se agregan escenarios de renta por zona sin una fuente configurable y verificada.</Text></View>
+      </> : <View style={styles.callout}><Text style={styles.calloutText}>No se recibió una simulación. Genera el informe desde la calculadora del inmueble para incluir la corrida financiera vigente.</Text></View>}
+    </ReportPage>
+
+
+    <ReportPage data={data} section="04 · NORMA, PERFIL MUNICIPAL Y ALCANCE">
+      <Text style={styles.reportSectionTitle}>04 · NORMA URBANA (POT) Y RIESGOS</Text>
       <View style={styles.reportTable}>
         <View style={[styles.reportRow,styles.reportTableHead]}><Text style={[styles.reportCell,styles.reportLabel]}>DIMENSIÓN TERRITORIAL</Text><Text style={styles.reportCell}>INDICADOR / NORMA POT</Text><Text style={styles.reportCell}>DIAGNÓSTICO / COBERTURA</Text></View>
         <ReportTableRow label="Uso de suelo (POT)" value={data.geoSpatialContext.potNormative.landUse} detail="No reemplaza concepto de autoridad municipal"/>
         <ReportTableRow label="Altura / tratamiento" value={`${data.geoSpatialContext.potNormative.maxHeight} / ${data.geoSpatialContext.potNormative.treatment}`} detail="Sin dato si no hay consulta municipal verificable"/>
         <ReportTableRow label="Riesgos / amenazas" value={`${data.predictiveAnalysis.physicalRisks.landslide} · ${data.predictiveAnalysis.physicalRisks.flooding}`} detail="Remoción en masa / inundación"/>
       </View>
-      <Text style={styles.reportSectionTitle}>06 · PERFIL MUNICIPAL DANE · {(data.geoSpatialContext.dane.municipality || "MUNICIPIO SIN IDENTIFICAR").toUpperCase()}{data.geoSpatialContext.dane.municipalityCode ? ` (DIVIPOLA ${data.geoSpatialContext.dane.municipalityCode})` : ""}</Text>
+      <Text style={styles.reportSectionTitle}>04B · PERFIL MUNICIPAL DANE · {(data.geoSpatialContext.dane.municipality || "MUNICIPIO SIN IDENTIFICAR").toUpperCase()}{data.geoSpatialContext.dane.municipalityCode ? ` (DIVIPOLA ${data.geoSpatialContext.dane.municipalityCode})` : ""}</Text>
       <View style={styles.reportTable}>
         <View style={[styles.reportRow,styles.reportTableHead]}><Text style={[styles.reportCell,styles.reportLabel]}>INDICADOR DANE</Text><Text style={styles.reportCell}>VALOR REGISTRADO</Text><Text style={styles.reportCell}>CAPA / COBERTURA</Text></View>
         <ReportTableRow label="Población / hogares" value={data.geoSpatialContext.dane.censusAvailable ? `${data.geoSpatialContext.dane.population?.toLocaleString("es-CO") ?? "Sin dato en fuente"} / ${data.geoSpatialContext.dane.households?.toLocaleString("es-CO") ?? "Sin dato en fuente"}` : "Sin dato municipal"} detail="Agregado municipal · DANE"/>
@@ -507,8 +637,7 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
       <Text style={styles.sourceNote}>Trazabilidad: catastro {data.officialData.lookupMethod === "import" ? "Bogotá (UAECD)" : "IGAC vía Croma"} ({data.officialData.lookupMethod === "cadastral_id" ? "por número predial" : data.officialData.lookupMethod === "coordinates" ? "por coordenadas" : data.officialData.lookupMethod === "import" ? "archivo de Catastro Bogotá" : "sin consulta de predio"});{data.officialData.checkedAt ? ` fecha ${dateLabel(data.officialData.checkedAt)};` : " sin fecha confirmada por la fuente;"} estadísticas DANE{data.geoSpatialContext.dane.asOf ? ` con corte ${dateLabel(data.geoSpatialContext.dane.asOf)}` : " sin fecha de corte disponible"}. Precio mostrado: valor de oferta registrado en la plataforma, no avalúo comercial.</Text>
       {data.warnings.length > 0 && <View style={[styles.callout, { marginTop: 6, marginBottom: 6 }]} wrap={false}><Text style={styles.calloutText}>VALIDACIONES Y FUENTES PENDIENTES: {data.warnings.slice(0, 4).join(" ")}</Text></View>}
       <Text style={styles.sourceNote}>Alcance: informe técnico-comercial automático basado en la ficha del inmueble y fuentes públicas disponibles. No sustituye visita pericial, certificado de tradición, avalúo comercial ni concepto de norma urbana oficial. La geometría y los datos territoriales son referenciales; pueden variar según cobertura y fecha de consulta.</Text>
-      <Footer data={data}/>
-    </Page>
+    </ReportPage>
 
     <ClosingCallPage data={data}/>
   </Document>;

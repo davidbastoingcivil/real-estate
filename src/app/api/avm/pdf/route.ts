@@ -29,6 +29,7 @@ function cadastralProperty(databaseRow: Record<string, unknown>): CadastralPrope
     garage_spaces: Number(databaseRow.garage_spaces) || 0, deposits: Number(databaseRow.deposits) || 0,
     dossier: databaseRow.dossier && typeof databaseRow.dossier === "object" ? databaseRow.dossier as CadastralProperty["dossier"] : null,
     lat: Number(databaseRow.lat), lng: Number(databaseRow.lng), bedrooms: Number(databaseRow.bedrooms) || 0, bathrooms: Number(databaseRow.bathrooms) || 0,
+    listing_status: typeof databaseRow.status === "string" ? databaseRow.status : null,
     images: Array.isArray(databaseRow.images) ? databaseRow.images.filter((image): image is string => typeof image === "string") : [],
   };
 }

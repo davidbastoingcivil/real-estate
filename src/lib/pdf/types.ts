@@ -26,6 +26,8 @@ export type CadastralProperty = {
   bedrooms: number;
   bathrooms: number;
   images: string[];
+  /** Commercial status as stored ("En Venta", "En Arriendo", "Vendido"). */
+  listing_status?: string | null;
 };
 
 export type CadastralReportData = {
@@ -45,6 +47,8 @@ export type CadastralReportData = {
     municipalityCode: string | null;
     type: string;
     listedAreaM2: number;
+    /** "arriendo" when the price is a monthly rent. */
+    operation: "venta" | "arriendo";
     bedrooms: number;
     bathrooms: number;
     coordinates: { lat: number; lng: number } | null;
