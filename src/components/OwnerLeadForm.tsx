@@ -52,7 +52,7 @@ export default function OwnerLeadForm({ kind }: { kind: OwnerLeadType }) {
     <label>WhatsApp de contacto<input name="phone" type="tel" autoComplete="tel" required minLength={7} maxLength={24} placeholder="+57 300 000 0000"/></label>
     <label>Tipo de inmueble<select name="propertyType" defaultValue="Casa"><option>Casa</option><option>Apartamento</option><option>Villa</option><option>Lote</option><option>Local u oficina</option><option>Otro</option></select></label>
     <label>Ubicación<input name="location" required minLength={3} maxLength={120} placeholder="Ciudad, barrio o municipio"/></label>
-    <label>{isSale ? "Valor esperado" : "Canon mensual esperado"}<input name="price" type="number" min="0" max="100000000000" step="100000" placeholder="COP"/></label>
+    <label>{isSale ? "Valor esperado" : "Canon mensual esperado"}<input name="price" type="number" min="0" max="100000000000" step="1" placeholder="COP"/></label>
     <label>Detalles adicionales<textarea name="details" rows={4} maxLength={1200} placeholder="Área, habitaciones, disponibilidad u otra información útil"/></label>
     <label className="lead-honeypot" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>
     <label className="lead-consent"><input name="consent" type="checkbox" required/><span>Autorizo el uso de estos datos para gestionar esta solicitud y que David Basto me contacte sobre el inmueble.</span></label>

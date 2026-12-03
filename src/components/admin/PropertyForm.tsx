@@ -1,14 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Film, ImagePlus, Link2, LoaderCircle, Save, Trash2, Upload, Plus } from "lucide-react";
+import { ArrowLeft, Film, ImagePlus, Link2, LoaderCircle, MapPinned, Save, Trash2, Upload, Plus } from "lucide-react";
 import { createProperty, createPropertyType, updateProperty, type PropertyInput } from "@/app/admin/(dashboard)/actions";
 import type { AudioTour, ProjectDossier, VideoPresentation } from "@/data/properties";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import DriveImage from "@/components/DriveImage";
 import OsmEnrichmentButton from "@/components/admin/OsmEnrichmentButton";
+import LocationPicker from "@/components/admin/LocationPicker";
+import MoneyInput from "@/components/MoneyInput";
+import { formatCoordinate, parseCoordinateNumber, parseCoordinatePair, type LatLng } from "@/lib/geo/coordinates";
+
+// One item per line; spaces inside a line are kept, empty lines are dropped on save.
+const linesToList = (text: string) => text.split("\n").map(item => item.trim()).filter(Boolean);
 
 export type PropertyFormData = PropertyInput & { id: number };
 export type PropertyTypeOption = { id: string; label: string };
@@ -43,6 +49,30 @@ export default function PropertyForm({ initialData, propertyTypes = [] }: { init
   const [remoteUrl, setRemoteUrl] = useState("");
   const [remoteKind, setRemoteKind] = useState<"image" | "video" | "audio">("image");
   const [isUploading, setIsUploading] = useState(false);
+  const [latText, setLatText] = useState(formatCoordinate((initialData || empty).lat));
+  const [lngText, setLngText] = useState(formatCoordinate((initialData || empty).lng));
+  const [coordNotice, setCoordNotice] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [featuresText, setFeaturesText] = useState((initialData?.features || []).join("\n"));
+  const [paymentText, setPaymentText] = useState((initialData?.payment || []).join("\n"));
+  function setPoint(point: LatLng) {
+    setForm(current => ({ ...current, lat: point.lat, lng: point.lng }));
+    setLatText(formatCoordinate(point.lat));
+    setLngText(formatCoordinate(point.lng));
+  }
+  function coordinatePaste(event: ClipboardEvent<HTMLInputElement>) {
+    const pair = parseCoordinatePair(event.clipboardData.getData("text"));
+    if (!pair) return;
+    event.preventDefault();
+    setPoint(pair);
+    setCoordNotice("Se completaron latitud y longitud a partir del texto pegado.");
+  }
+  function coordinateInput(axis: "lat" | "lng", text: string) {
+    setCoordNotice("");
+    if (axis === "lat") setLatText(text); else setLngText(text);
+    const value = parseCoordinateNumber(text);
+    if (value !== null) field(axis, value);
+  }
   function field<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm(current => ({ ...current, [key]: value }));
   }
@@ -57,7 +87,14 @@ export default function PropertyForm({ initialData, propertyTypes = [] }: { init
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
         dossier = parsed as ProjectDossier;
       } catch { setNotice({ kind: "error", text: "La ficha del proyecto debe ser un objeto JSON válido." }); setIsSubmitting(false); return; }
-      const payload: PropertyInput = { ...form, images: media, audio_tours: audioTours, video_presentations: videoPresentations, dossier };
+      const lat = parseCoordinateNumber(latText);
+      const lng = parseCoordinateNumber(lngText);
+      if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+        setNotice({ kind: "error", text: "Revisa la latitud y la longitud: deben ser números decimales (ej. 4.7518 y -74.0350). También puedes usar «Ubicar en el mapa»." });
+        setIsSubmitting(false);
+        return;
+      }
+      const payload: PropertyInput = { ...form, lat, lng, features: linesToList(featuresText), payment: linesToList(paymentText), images: media, audio_tours: audioTours, video_presentations: videoPresentations, dossier };
       const result = initialData ? await updateProperty(initialData.id, payload) : await createProperty(payload);
       if (!result.success) {
         setNotice({ kind: "error", text: result.error });
@@ -155,8 +192,8 @@ export default function PropertyForm({ initialData, propertyTypes = [] }: { init
         <label className="admin-field">Estado comercial<select value={form.status} onChange={e => field("status", e.target.value as PropertyInput["status"])}><option>Disponible</option><option>En arriendo</option><option>Vendido</option><option>Oculto</option></select></label>
         <label className="admin-field">Código de inmueble<input maxLength={40} value={form.property_code} onChange={e => field("property_code", e.target.value.toUpperCase())} placeholder="DBRE-00001"/></label>
         <label className="admin-field">Periodicidad del precio<select value={form.periodicity} onChange={e => field("periodicity", e.target.value as PropertyInput["periodicity"])}><option value="Único">Precio total</option><option value="Mensual">Canon mensual</option></select></label>
-        <div className="admin-field admin-cms-span-2"><span>Agregar tipo de inmueble</span><div className="admin-cms-remote-media"><input value={newType} maxLength={50} onChange={e => setNewType(e.target.value)} placeholder="Ej. Casa campestre" aria-label="Nuevo tipo de inmueble"/><button type="button" className="button button-outline" onClick={() => void addType()} disabled={!newType.trim() || isSubmitting}><Plus size={15}/> Crear tipo</button></div>{typeError && <small className="admin-error" role="alert">{typeError}</small>}</div>
-        <label className="admin-field">Precio (COP)<input required type="number" min="0" step="100000" value={form.price} onChange={e => field("price", Number(e.target.value))}/></label>
+        <div className="admin-field admin-cms-span-2"><span>Agregar tipo de inmueble</span><div className="admin-cms-remote-media admin-type-row"><input value={newType} maxLength={50} onChange={e => setNewType(e.target.value)} placeholder="Ej. Casa campestre" aria-label="Nuevo tipo de inmueble"/><button type="button" className="button button-outline" onClick={() => void addType()} disabled={!newType.trim() || isSubmitting}><Plus size={15}/> Crear tipo</button></div>{typeError && <small className="admin-error" role="alert">{typeError}</small>}</div>
+        <label className="admin-field">Precio (COP)<MoneyInput required value={form.price} onValueChange={value => field("price", value ?? 0)} placeholder="Ej. 1.750.000"/><small>{form.periodicity === "Mensual" ? "Canon mensual. Escribe cualquier valor, por ejemplo 1.750.000." : "Precio total del inmueble."}</small></label>
         <label className="admin-field">Área (m²)<input required type="number" min="0" step="0.01" value={form.area_sqm} onChange={e => field("area_sqm", Number(e.target.value))}/></label>
         <label className="admin-field">Habitaciones<input type="number" min="0" step="1" value={form.bedrooms} onChange={e => field("bedrooms", Number(e.target.value))}/></label>
         <label className="admin-field">Baños<input type="number" min="0" step="1" value={form.bathrooms} onChange={e => field("bathrooms", Number(e.target.value))}/></label>
@@ -171,14 +208,18 @@ export default function PropertyForm({ initialData, propertyTypes = [] }: { init
         <label className="admin-field">Matrícula inmobiliaria<input maxLength={40} value={form.real_estate_registration} onChange={e => field("real_estate_registration", e.target.value)} placeholder="Número según certificado"/></label>
         <label className="admin-field">Estrato individual<select value={form.stratum ?? ""} onChange={e => field("stratum", e.target.value === "" ? null : Number(e.target.value))}><option value="">Sin dato</option>{[0,1,2,3,4,5,6].map(value=><option key={value} value={value}>{value}</option>)}</select></label>
         <label className="admin-field">Depósitos<input type="number" min="0" step="1" value={form.deposits} onChange={e => field("deposits", Number(e.target.value))}/></label>
-        <label className="admin-field">Avalúo catastral oficial (COP)<input type="number" min="0" step="1" value={form.cadastral_appraisal ?? ""} onChange={e => field("cadastral_appraisal", e.target.value === "" ? null : Number(e.target.value))}/></label>
+        <label className="admin-field">Avalúo catastral oficial (COP)<MoneyInput nullable value={form.cadastral_appraisal} onValueChange={value => field("cadastral_appraisal", value)} placeholder="Sin dato"/></label>
         <label className="admin-field">Área terreno oficial (m²)<input type="number" min="0" step="0.01" value={form.official_lot_area ?? ""} onChange={e => field("official_lot_area", e.target.value === "" ? null : Number(e.target.value))}/></label>
         <label className="admin-field">Área construida oficial (m²)<input type="number" min="0" step="0.01" value={form.official_built_area ?? ""} onChange={e => field("official_built_area", e.target.value === "" ? null : Number(e.target.value))}/></label>
-        <label className="admin-field">Latitud<input type="number" step="any" value={form.lat} onChange={e => field("lat", Number(e.target.value))}/></label>
-        <label className="admin-field">Longitud<input type="number" step="any" value={form.lng} onChange={e => field("lng", Number(e.target.value))}/></label>
+        <label className="admin-field">Latitud<input type="text" inputMode="decimal" autoComplete="off" spellCheck={false} value={latText} onChange={e => coordinateInput("lat", e.target.value)} onPaste={coordinatePaste} onBlur={() => { const value = parseCoordinateNumber(latText); if (value !== null) setLatText(formatCoordinate(value)); }} placeholder="4.7518509"/></label>
+        <label className="admin-field">Longitud<input type="text" inputMode="decimal" autoComplete="off" spellCheck={false} value={lngText} onChange={e => coordinateInput("lng", e.target.value)} onPaste={coordinatePaste} onBlur={() => { const value = parseCoordinateNumber(lngText); if (value !== null) setLngText(formatCoordinate(value)); }} placeholder="-74.0350295"/></label>
+        <div className="admin-field admin-cms-span-2 admin-coordinate-help">
+          <button type="button" className="button button-outline admin-map-pick-button" onClick={() => setPickerOpen(true)}><MapPinned size={16}/> Ubicar en el mapa</button>
+          <small>{coordNotice || "Pega las coordenadas tal como las copias de Google Maps (ej. 4.7518, -74.0350) en cualquiera de los dos campos, o pega el enlace del mapa. También puedes marcar el punto en el mapa."}</small>
+        </div>
         <label className="admin-field admin-cms-span-2">Descripción<textarea rows={5} value={form.description} onChange={e => field("description", e.target.value)}/></label>
-        <label className="admin-field">Características (una por línea)<textarea rows={5} value={form.features.join("\n")} onChange={e => field("features", e.target.value.split("\n").map(item => item.trim()).filter(Boolean))} placeholder={"Terraza privada\nConjunto cerrado"}/></label>
-        <label className="admin-field">Plan de pagos (una por línea)<textarea rows={5} value={form.payment.join("\n")} onChange={e => field("payment", e.target.value.split("\n").map(item => item.trim()).filter(Boolean))} placeholder={"30% de cuota inicial\nPagos contra avance de obra"}/></label>
+        <label className="admin-field">Características (una por línea)<textarea rows={5} value={featuresText} onChange={e => setFeaturesText(e.target.value)} placeholder={"Terraza privada\nConjunto cerrado"}/></label>
+        <label className="admin-field">Plan de pagos (una por línea)<textarea rows={5} value={paymentText} onChange={e => setPaymentText(e.target.value)} placeholder={"30% de cuota inicial\nPagos contra avance de obra"}/></label>
         <label className="admin-field admin-cms-span-2">Ficha comercial para el dossier personalizado (JSON)<textarea rows={12} spellCheck={false} value={dossierText} onChange={event=>setDossierText(event.target.value)} placeholder={'{"developer":"Nombre del constructor","tagline":"Una frase del proyecto","description":"Descripción","brochurePrice":390000000,"travelTime":"2 h 30 desde Bogotá","sections":[{"title":"Nivel 1","description":"Descripción del nivel","items":["Sala y comedor","Cocina"]}]}'}/><small>Este contenido alimenta la página técnica del PDF. Cada proyecto puede definir sus propios títulos, niveles, espacios y acabados.</small></label>
         <fieldset className="admin-field admin-cms-span-2"><legend>Categorías de búsqueda</legend><div className="admin-cms-category-options">{categoryOptions.map(category => <label key={category.id}><input type="checkbox" checked={form.categories.includes(category.id)} onChange={e => field("categories", e.target.checked ? [...form.categories, category.id] : form.categories.filter(item => item !== category.id))}/>{category.label}</label>)}</div><label className="admin-cms-featured"><input type="checkbox" checked={form.featured} onChange={e => field("featured", e.target.checked)}/> Destacar este inmueble en la portada</label></fieldset>
       </div></section>
@@ -208,6 +249,7 @@ export default function PropertyForm({ initialData, propertyTypes = [] }: { init
         </div>}
       </section>
       {notice && <div className={notice.kind === "success" ? "admin-success" : "admin-error"} role={notice.kind === "error" || notice.kind === "warning" ? "alert" : "status"}>{notice.text}</div>}
+      {pickerOpen && <LocationPicker lat={form.lat} lng={form.lng} hint={form.location_text} onClose={() => setPickerOpen(false)} onConfirm={point => { setPoint(point); setCoordNotice("Punto actualizado desde el mapa. Guarda el inmueble para recalcular el entorno."); setPickerOpen(false); }}/>}
       <div className="admin-cms-form-footer"><Link className="button button-outline" href="/admin">Cancelar</Link><button className="button button-dark" disabled={isSubmitting}><Save size={16}/>{isSubmitting ? "Guardando…" : initialData ? "Guardar cambios" : "Crear inmueble"}</button></div>
     </form>
   </>;

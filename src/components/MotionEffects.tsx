@@ -56,12 +56,15 @@ export default function MotionEffects() {
 
     const prepare = (scope: ParentNode) => {
       scope.querySelectorAll<HTMLElement>(REVEAL_TARGETS).forEach(element => {
-        if (element.dataset.reveal) return;
-        element.dataset.reveal = "1";
-        const siblings = element.parentElement ? Array.from(element.parentElement.children) : [];
-        const index = Math.max(0, siblings.indexOf(element));
-        element.style.setProperty("--reveal-delay", `${Math.min(index, 8) * 70}ms`);
-        element.classList.add("reveal");
+        if (element.classList.contains("is-revealed")) return;
+        if (!element.dataset.reveal) {
+          element.dataset.reveal = "1";
+          const siblings = element.parentElement ? Array.from(element.parentElement.children) : [];
+          const index = Math.max(0, siblings.indexOf(element));
+          element.style.setProperty("--reveal-delay", `${Math.min(index, 8) * 70}ms`);
+          element.classList.add("reveal");
+        }
+        // Observe again after a remount (e.g. React Strict Mode) so nothing stays hidden.
         io.observe(element);
       });
     };

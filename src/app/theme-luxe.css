@@ -37,8 +37,8 @@ body, .nav, .footer, .property-card, .search-panel, .contact-card, .home-search,
 .home-modern .hero { height: min(760px, 92vh) !important; min-height: 600px !important; }
 .home-modern .hero-shade {
   background:
-    linear-gradient(90deg, rgba(6, 11, 18, 0.88) 0%, rgba(6, 11, 18, 0.55) 45%, rgba(6, 11, 18, 0.1) 100%),
-    linear-gradient(180deg, rgba(6, 11, 18, 0.05) 50%, rgba(6, 11, 18, 0.75) 100%) !important;
+    linear-gradient(90deg, rgba(4, 16, 11, 0.88) 0%, rgba(4, 16, 11, 0.55) 45%, rgba(4, 16, 11, 0.1) 100%),
+    linear-gradient(180deg, rgba(4, 16, 11, 0.05) 50%, rgba(4, 16, 11, 0.75) 100%) !important;
 }
 .home-modern .hero-content { top: 46% !important; max-width: 640px; }
 .home-modern .hero h1 { font-size: clamp(44px, 6.2vw, 84px) !important; line-height: 1.02 !important; }
@@ -120,7 +120,7 @@ body, .nav, .footer, .property-card, .search-panel, .contact-card, .home-search,
 }
 .category-tile-image { position: absolute !important; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
 .category-tile-placeholder { background: linear-gradient(135deg, var(--t-green-dark), var(--t-green)); }
-.category-tile-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(6, 11, 18, 0) 30%, rgba(6, 11, 18, 0.85) 100%); }
+.category-tile-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(4, 16, 11, 0) 30%, rgba(4, 16, 11, 0.85) 100%); }
 .category-tile-copy { position: absolute; left: 16px; right: 16px; bottom: 14px; display: grid; gap: 3px; }
 .category-tile-copy b { font-family: var(--t-heading); font-weight: var(--t-heading-weight); font-size: 19px; color: #fff; }
 .category-tile-copy small { font-size: 11px; color: rgba(255, 255, 255, 0.78); }
@@ -149,16 +149,16 @@ body, .nav, .footer, .property-card, .search-panel, .contact-card, .home-search,
 [data-theme="dark"] .card-info h3 { font-weight: 500 !important; font-size: 20px !important; }
 
 /* ---------- Secciones en modo oscuro: profundidad tipo "noche" ---------- */
-[data-theme="dark"] .home-modern .properties-section { background: linear-gradient(180deg, var(--t-bg), #0d1420) !important; }
-[data-theme="dark"] .home-modern .map-section { background: #0d1420 !important; }
+[data-theme="dark"] .home-modern .properties-section { background: linear-gradient(180deg, var(--t-bg), #0a1c15) !important; }
+[data-theme="dark"] .home-modern .map-section { background: #0a1c15 !important; }
 [data-theme="dark"] .home-modern .advisor-section { background: var(--t-surface) !important; }
 [data-theme="dark"] .home-modern .closing-cta {
-  background: radial-gradient(ellipse at 50% 0%, rgba(201, 164, 92, 0.16), transparent 60%), var(--t-bg) !important;
+  background: radial-gradient(ellipse at 50% 0%, rgba(212, 175, 106, 0.16), transparent 60%), var(--t-bg) !important;
 }
 [data-theme="dark"] .services-cta .button-gold, [data-theme="dark"] .owner-project-note .button-gold {
   background: var(--t-on-primary) !important; color: var(--t-green) !important; border-color: var(--t-on-primary) !important;
 }
-[data-theme="dark"] .nav { background: rgba(10, 16, 26, 0.82) !important; }
+[data-theme="dark"] .nav { background: rgba(7, 20, 15, 0.82) !important; }
 [data-theme="dark"] .brand-mark { color: var(--t-green) !important; }
 
 /* Los acentos de los títulos usan la misma familia que el título (serif en modo oscuro, en cursiva). */
@@ -187,3 +187,11 @@ h1 em, h2 em, .hero h1 em, .section-heading h2 em, .intro-grid h2 em, .closing-c
   .property-card .card-image { aspect-ratio: 16 / 11; }
   .card-info h3, .app-page .card-info h3, .home-modern .card-info h3 { font-size: 20px !important; }
 }
+
+/* Legibilidad de tarjetas (dic. 2026): mínimos de 12–14 px y contraste AA. */
+.property-card .card-tag { font-size: 11.5px !important; font-weight: 700 !important; padding: 5px 11px !important; }
+.property-card .card-location { font-size: 13px !important; line-height: 1.5 !important; color: var(--t-muted) !important; }
+.property-card .card-specs, .property-card .card-specs span { font-size: 13.5px !important; color: var(--t-text) !important; gap: 6px; }
+.property-card .card-specs svg { color: var(--t-amber); }
+.property-card .card-price span { font-size: 12.5px !important; color: var(--t-muted) !important; }
+.category-tile-copy small, .category-tile-copy span { font-size: 13px !important; }
