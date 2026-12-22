@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { KeyRound, LoaderCircle, Mail, MailCheck, UserPlus } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
-type Mode = "password" | "code" | "signup";
+type Mode = "password" | "code" | "signup" | "reset";
 
 const tabs: { id: Mode; label: string; icon: typeof KeyRound }[] = [
   { id: "password", label: "Contraseña", icon: KeyRound },
@@ -31,7 +31,8 @@ export default function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
-  const [mode, setMode] = useState<Mode>(params.get("mode") === "signup" ? "signup" : "password");
+  const initialMode = params.get("mode");
+  const [mode, setMode] = useState<Mode>(initialMode === "signup" || initialMode === "reset" ? initialMode : "password");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(params.get("error") === "callback" ? "El enlace de acceso no es válido o ya se usó. Pide uno nuevo." : "");
@@ -69,6 +70,14 @@ export default function LoginForm() {
         const { error: signInError } = await supabase.auth.signInWithPassword({ email: address, password });
         if (signInError) throw new Error(friendlyError(signInError.code, signInError.message));
         await afterSignIn();
+      } else if (mode === "reset") {
+        // The e-mail link goes through /auth/callback, which opens a recovery session, then to the new-password page.
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(address, {
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/nueva-clave")}`,
+        });
+        if (resetError) throw new Error(friendlyError(resetError.code, resetError.message));
+        setEmail(address);
+        setNotice("Si el correo tiene una cuenta, te llegará un enlace para crear una contraseña nueva. Revisa también la carpeta de spam.");
       } else if (mode === "code" && codeSent && code) {
         const { error: verifyError } = await supabase.auth.verifyOtp({ email: address, token: code, type: "email" });
         if (verifyError) throw new Error(friendlyError(verifyError.code, verifyError.message));
@@ -93,12 +102,14 @@ export default function LoginForm() {
   return <section className="admin-login-card auth-card">
     <div className="admin-lock"><KeyRound size={20}/></div>
     <span className="eyebrow">PLATAFORMA INMOBILIARIA</span>
-    <h1>{mode === "signup" ? "Crea tu cuenta" : "Accede a tu panel"}</h1>
+    <h1>{mode === "signup" ? "Crea tu cuenta" : mode === "reset" ? "Recupera tu contraseña" : "Accede a tu panel"}</h1>
     <p>{mode === "signup"
       ? "Con tu correo verificado podrás crear tu inmobiliaria, publicar inmuebles y generar informes."
-      : "Ingresa con el correo de tu inmobiliaria para administrar inmuebles, asesores e informes."}</p>
+      : mode === "reset"
+        ? "Escribe el correo de tu cuenta y te enviaremos un enlace para crear una contraseña nueva."
+        : "Ingresa con el correo de tu inmobiliaria para administrar inmuebles, asesores e informes."}</p>
     <div className="auth-tabs" role="tablist" aria-label="Forma de acceso">
-      {tabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={mode === tab.id} className={mode === tab.id ? "is-active" : ""}
+      {tabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={mode === tab.id || (mode === "reset" && tab.id === "password")} className={mode === tab.id || (mode === "reset" && tab.id === "password") ? "is-active" : ""}
         onClick={() => { setMode(tab.id); setError(""); setNotice(""); setCodeSent(false); }}><tab.icon size={15}/>{tab.label}</button>)}
     </div>
     {error && <div className="admin-error" role="alert">{error}</div>}
@@ -106,7 +117,7 @@ export default function LoginForm() {
     <form onSubmit={submit}>
       <label htmlFor="email">Correo electrónico</label>
       <input id="email" name="email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="tu@inmobiliaria.co" readOnly={mode === "code" && codeSent}/>
-      {mode !== "code" && <>
+      {(mode === "password" || mode === "signup") && <>
         <label htmlFor="password">Contraseña</label>
         <input id="password" name="password" type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} required minLength={mode === "signup" ? 10 : undefined}/>
       </>}
@@ -122,8 +133,11 @@ export default function LoginForm() {
         {busy ? <><LoaderCircle size={15} className="spin"/> Procesando…</>
           : mode === "password" ? "Ingresar"
           : mode === "code" ? (codeSent ? "Verificar código" : "Enviar enlace y código")
+          : mode === "reset" ? "Enviar enlace de recuperación"
           : "Crear cuenta"}
       </button>
+      {mode === "password" && <button type="button" className="auth-link" onClick={() => { setMode("reset"); setError(""); setNotice(""); }}>¿Olvidaste tu contraseña?</button>}
+      {mode === "reset" && <button type="button" className="auth-link" onClick={() => { setMode("password"); setError(""); setNotice(""); }}>Volver a ingresar con contraseña</button>}
       {mode === "code" && codeSent && <button type="button" className="auth-link" onClick={() => { setCodeSent(false); setNotice(""); }}>Usar otro correo o reenviar</button>}
     </form>
     <small>Acceso protegido por Supabase Auth con verificación de correo. Si tu correo fue bloqueado o la cuenta está suspendida, verás el motivo al ingresar.</small>
