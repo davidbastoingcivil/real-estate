@@ -1,3 +1,4 @@
+import { brandFromSettings } from "@/lib/tenancy/brand";
 import type { CadastralProperty, CadastralReportData } from "@/lib/pdf/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { analyticsPoiCounts, analyticsPoiPoints } from "@/lib/geo/propertyAnalytics";
@@ -132,14 +133,11 @@ export async function getGovernmentReportData(property: CadastralProperty, supab
       .select("accessibility,pois,urban_norm,search_radius_m,source_name,source_updated_at,status,updated_at")
       .eq("property_id", property.id)
       .maybeSingle(),
-    supabase.from("site_settings").select("data").eq("id", "brand").maybeSingle(),
+    supabase.from("site_settings").select("data").eq("organization_id", property.organization_id).eq("id", "brand").maybeSingle(),
   ]);
-  const settings = asObject(settingsResult.data?.data) || {};
-  const advisor = {
-    name: (text(settings.contactName) || "David Basto").replace(/\s+/g, " "),
-    role: text(settings.contactRole) || "Ing. Civil · Asesor inmobiliario",
-    whatsapp: (text(settings.whatsappPhone) || "573125372457").replace(/\D/g, ""),
-  };
+  const reportBrand = brandFromSettings(asObject(settingsResult.data?.data));
+  const advisor = reportBrand.advisor;
+  const brand = { name: reportBrand.name, subtitle: reportBrand.subtitle, mark: reportBrand.mark };
 
   const geoCache = analyticsResult.error ? null : analyticsResult.data as Record<string, unknown> | null;
   const storedPois = geoCache?.pois && typeof geoCache.pois === "object" ? geoCache.pois as Record<string, unknown> : {};
@@ -224,10 +222,10 @@ export async function getGovernmentReportData(property: CadastralProperty, supab
 
   const data: CadastralReportData = {
     metadata: {
-      reportId: `DB-${property.id}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+      reportId: `${brand.mark}-${property.id}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
       issueDate: new Date().toISOString(),
       requestedBy: "Usuario de la plataforma",
-      evaluator: "David Basto Real Estate · Informe automatizado de consulta pública",
+      evaluator: `${brand.name} · Informe automatizado de consulta pública`,
       isMacroLotWarning: snapshot.method === "coordinates",
     },
     subjectProperty: {
@@ -331,6 +329,7 @@ export async function getGovernmentReportData(property: CadastralProperty, supab
     },
     warnings,
     advisor,
+    brand,
     neighbourhood: {
       available: neighbourhoodAvailable,
       radiusMeters: poiSearchRadiusUsed,

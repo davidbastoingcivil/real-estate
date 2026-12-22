@@ -7,7 +7,8 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "node scripts/patch-esri-leaflet-vector.cjs"
+    "postinstall": "node scripts/patch-esri-leaflet-vector.cjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",
@@ -33,6 +34,7 @@
     "eslint": "^9.17.0",
     "eslint-config-next": "^16.3.6",
     "tailwindcss": "^4.0.0",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.7"
   }
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight, Building2, Film, MapPin, Plus } from "lucide-react";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireAdminPage } from "@/lib/tenancy/server";
 import DriveImage from "@/components/DriveImage";
 import PropertyRowActions from "./PropertyRowActions";
 
@@ -37,10 +37,12 @@ const officialLabels: Record<string, string> = {
 
 const money = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
 
-export default async function AdminDashboardPage() {
-  const supabase = await createSupabaseServerClient();
+export default async function AdminDashboardPage({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
+  const { welcome } = await searchParams;
+  const { supabase, organization } = await requireAdminPage();
   const { data, error } = await supabase.from("properties")
     .select("id,title,price,type,area,bedrooms,bathrooms,location,status,is_published,created_at,images,property_official_data(status,message,cadastral_manager),property_geo_analytics(status)")
+    .eq("organization_id", organization.organization_id)
     .order("created_at", { ascending: false });
   const properties = (data || []) as unknown as PropertyRow[];
 
@@ -49,6 +51,7 @@ export default async function AdminDashboardPage() {
       <div><div className="eyebrow"><span/> CATÁLOGO INMOBILIARIO</div><h1>Panel principal</h1><p>Consulta y gestiona las propiedades conectadas a tu catálogo.</p></div>
       <Link className="button button-dark" href="/admin/properties/new"><Plus size={17}/> Nuevo inmueble</Link>
     </div>
+    {welcome && <div className="auth-notice" role="status">¡Bienvenido! Tu inmobiliaria «{organization.name}» quedó creada con un periodo de prueba de 14 días. Empieza publicando tu primer inmueble y ajusta tu marca en «Diseño del sitio».</div>}
     {error && <div className="admin-error" role="alert">No se pudo cargar el catálogo. Revisa la conexión e inténtalo de nuevo.</div>}
     <div className="admin-cms-summary"><Building2 size={19}/><b>{properties.length}</b><span>{properties.length === 1 ? "inmueble registrado" : "inmuebles registrados"}</span></div>
     {properties.length ? <div className="admin-cms-list">

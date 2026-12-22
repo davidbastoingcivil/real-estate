@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2, Check, LoaderCircle, Users } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -10,15 +10,15 @@ import { acceptInvitation, createOrganization, setOrganizationLogo } from "./act
 export default function OrganizationWizard({ email, invite }: { email: string; invite: string | null }) {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
+  const [customSlug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
+  // Until the user edits it, the address follows the name.
+  const slug = slugTouched ? customSlug : normalizeSlug(name);
   const [primary, setPrimary] = useState("#0f1115");
   const [accent, setAccent] = useState("#d4af37");
   const [logo, setLogo] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => { if (!slugTouched) setSlug(normalizeSlug(name)); }, [name, slugTouched]);
 
   async function join() {
     if (!invite) return;

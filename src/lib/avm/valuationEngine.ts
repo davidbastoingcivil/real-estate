@@ -204,13 +204,14 @@ export function calculateValuation(
   };
 }
 
-export async function calculatePropertyValuation(client: SupabaseClient, propertyId: string | number): Promise<AvmResult> {
+export async function calculatePropertyValuation(client: SupabaseClient, propertyId: string | number, organizationId: string): Promise<AvmResult> {
   const id = Number(propertyId);
   if (!Number.isSafeInteger(id) || id < 1) throw new Error("El identificador del inmueble no es válido.");
 
   const { data: row, error: propertyError } = await client.from("properties")
     .select("id,title,slug,description,price,area,type,location,municipality,lat,lng,bedrooms,bathrooms,images,is_published")
     .eq("id", id)
+    .eq("organization_id", organizationId)
     .eq("is_published", true)
     .maybeSingle();
   if (propertyError) throw new Error(`No se pudo consultar el inmueble: ${propertyError.message}`);
@@ -240,7 +241,8 @@ export async function calculatePropertyValuation(client: SupabaseClient, propert
   const hasCoordinates = Number.isFinite(property.lat) && Number.isFinite(property.lng)
     && property.lat >= -90 && property.lat <= 90 && property.lng >= -180 && property.lng <= 180
     && !(property.lat === 0 && property.lng === 0);
-  const [comparablesResult, authResult] = await Promise.all([
+  // Both queries run under the member's session: RLS limits them to the organization.
+  const [comparablesResult, geoResult] = await Promise.all([
     hasCoordinates ? client.rpc("get_unified_comparables", {
       target_lat: property.lat,
       target_lng: property.lng,
@@ -248,21 +250,13 @@ export async function calculatePropertyValuation(client: SupabaseClient, propert
       p_type: property.type,
       p_area: property.area,
     }) : Promise.resolve({ data: [], error: null }),
-    client.auth.getUser(),
+    client.from("properties_geoai_metrics")
+      .select("accessibility_score,commercial_density_score,infrastructure_growth_score,risk_score,opportunity_score,confidence")
+      .eq("property_id", property.id)
+      .maybeSingle(),
   ]);
   if (comparablesResult.error) throw new Error(`Falló la búsqueda de inmuebles comparables: ${comparablesResult.error.message}`);
-
-  let geoRow: GeoRow | null = null;
-  if (authResult.data.user) {
-    const { data: admin } = await client.from("admin_users").select("user_id").eq("user_id", authResult.data.user.id).maybeSingle();
-    if (admin) {
-      const { data } = await client.from("properties_geoai_metrics")
-        .select("accessibility_score,commercial_density_score,infrastructure_growth_score,risk_score,opportunity_score,confidence")
-        .eq("property_id", property.id)
-        .maybeSingle();
-      if (data) geoRow = data as GeoRow;
-    }
-  }
+  const geoRow: GeoRow | null = (geoResult.data as GeoRow | null) ?? null;
 
   const comparableRows = (comparablesResult.data || []).map((comparable: Record<string, unknown>) => ({
     id: String(comparable.id),

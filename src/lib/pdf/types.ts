@@ -1,5 +1,6 @@
 export type CadastralProperty = {
   id: number;
+  organization_id: string;
   title: string;
   slug: string;
   description: string | null;
@@ -127,6 +128,7 @@ export type CadastralReportData = {
   };
   warnings: string[];
   advisor: { name: string; role: string; whatsapp: string };
+  brand: { name: string; subtitle: string; mark: string };
   neighbourhood: {
     available: boolean;
     radiusMeters: number;

@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
 
 function Footer({ data, darkMode = false }: { data: CadastralReportData; darkMode?: boolean }) {
   return <View style={darkMode ? styles.financeFooter : styles.footer} fixed>
-    <Text>DAVID BASTO REAL ESTATE · Informe predial orientativo</Text>
+    <Text>{data.brand.name.toUpperCase()} · Informe predial orientativo</Text>
     <Text render={({ pageNumber, totalPages }) => `${data.metadata.reportId} · Página ${pageNumber} de ${totalPages}`}/>
   </View>;
 }
@@ -509,7 +509,7 @@ function ReportTableRow({ label, value, detail = "", darkMode = false }: { label
 
 function ReportHeader({ section, data, darkMode = false }: { section: string; data: CadastralReportData; darkMode?: boolean }) {
   return <View style={darkMode ? styles.financeReportHeader : styles.reportHeader} fixed>
-    <View style={styles.reportBrand}><Text style={darkMode ? styles.financeBrandMark : styles.reportBrandMark}>DB</Text><View><Text style={darkMode ? styles.financeBrandName : styles.reportBrandName}>DAVID BASTO REAL ESTATE</Text><Text style={darkMode ? styles.financeBrandSub : styles.reportBrandSub}>{section}</Text></View></View>
+    <View style={styles.reportBrand}><Text style={darkMode ? styles.financeBrandMark : styles.reportBrandMark}>{data.brand.mark}</Text><View><Text style={darkMode ? styles.financeBrandName : styles.reportBrandName}>{data.brand.name.toUpperCase()}</Text><Text style={darkMode ? styles.financeBrandSub : styles.reportBrandSub}>{section}</Text></View></View>
     <View style={darkMode ? styles.financeHeaderMeta : styles.reportHeaderMeta}><Text>{data.metadata.reportId}</Text><Text>{dateLabel(data.metadata.issueDate)}</Text></View>
   </View>;
 }
@@ -532,9 +532,9 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
   const money = (value: number) => cop(value);
   const monthlyCashColor = simulation && simulation.monthlyCashFlow < 0 ? "#b52e36" : "#187344";
   const cadastralNumber = property.legal.nationalCadastralNumber;
-  return <Document title={`Informe Predial e Inteligencia Territorial con Plan Financiero - ${property.title}`} author="David Basto Real Estate" subject="Informe predial, territorial y simulación financiera">
+  return <Document title={`Informe Predial e Inteligencia Territorial con Plan Financiero - ${property.title}`} author={data.brand.name} subject="Informe predial, territorial y simulación financiera">
     <Page size="A4" style={styles.cover}>
-      <View style={styles.coverHeader}><View style={styles.coverBrand}><View style={styles.coverBrandMark}><Text>DB</Text></View><View><Text style={styles.coverBrandName}>DAVID BASTO</Text><Text style={styles.coverBrandSub}>REAL ESTATE · PROPIEDADES CON PROPÓSITO</Text></View></View><Text style={styles.coverBadge}>DOSSIER DE INTELIGENCIA</Text></View>
+      <View style={styles.coverHeader}><View style={styles.coverBrand}><View style={styles.coverBrandMark}><Text>{data.brand.mark}</Text></View><View><Text style={styles.coverBrandName}>{data.brand.name.toUpperCase()}</Text><Text style={styles.coverBrandSub}>{data.brand.subtitle.toUpperCase()}</Text></View></View><Text style={styles.coverBadge}>DOSSIER DE INTELIGENCIA</Text></View>
       <View style={{ height: 120 }}/>
       <Text style={styles.eyebrow}>INFORME TÉCNICO INMOBILIARIO Y FINANCIERO</Text>
       <Text style={styles.coverTitle}>Estudio Catastral,{"\n"}Territorial y Plan{"\n"}de Inversión</Text>
@@ -548,7 +548,7 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
         <View style={styles.coverIdentityCell}><Text style={styles.coverMetaLabel}>NÚMERO PREDIAL NACIONAL (30D)</Text><Text style={styles.coverMetaValue}>{cadastralNumber}</Text></View>
         {data.client && <View style={styles.coverIdentityCell}><Text style={styles.coverMetaLabel}>PREPARADO PARA</Text><Text style={styles.coverMetaValue}>{data.client.name}</Text></View>}
       </View>
-      <View style={styles.coverFooter}><Text>Preparado por: David Basto · Ing. Civil · Asesor Inmobiliario</Text><Text>Consultoría Inmobiliaria e Inteligencia Territorial</Text></View>
+      <View style={styles.coverFooter}><Text>Preparado por: {data.advisor.name} · {data.advisor.role}</Text><Text>Consultoría Inmobiliaria e Inteligencia Territorial</Text></View>
     </Page>
 
     <DecisionSummaryPage data={data}/>

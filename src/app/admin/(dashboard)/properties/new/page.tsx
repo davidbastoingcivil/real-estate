@@ -1,8 +1,8 @@
 import PropertyForm from "@/components/admin/PropertyForm";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireAdminPage } from "@/lib/tenancy/server";
 
 export default async function NewPropertyPage() {
-  const supabase = await createSupabaseServerClient();
+  const { supabase, organization } = await requireAdminPage();
   const { data } = await supabase.from("property_types").select("id,label").order("sort_order");
-  return <PropertyForm propertyTypes={data || []}/>;
+  return <PropertyForm propertyTypes={data || []} organizationId={organization.organization_id}/>;
 }

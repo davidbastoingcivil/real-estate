@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Ban, CirclePlay, LoaderCircle, PauseCircle, RotateCcw, Trash2, UserX } from "lucide-react";
 import { billingStatusLabel, type BillingStatus } from "@/lib/tenancy/types";
 import { cancelDeletion, deleteOrganizationNow, purgeExpiredOrganizations, scheduleDeletion, setEmailBlocked, setOrganizationStatus } from "./actions";
@@ -19,6 +20,7 @@ export type GovernanceOrganization = {
   created_at: string;
   deletion_scheduled_at: string | null;
   owner_blocked: boolean;
+  is_default: boolean;
 };
 
 type Dialog = { kind: "delete"; org: GovernanceOrganization } | { kind: "suspend"; org: GovernanceOrganization } | null;
@@ -26,6 +28,7 @@ type Dialog = { kind: "delete"; org: GovernanceOrganization } | { kind: "suspend
 const date = (value: string | null) => value ? new Date(value).toLocaleDateString("es-CO", { dateStyle: "medium" }) : "—";
 
 export default function GovernanceTable({ organizations, blockedEmails }: { organizations: GovernanceOrganization[]; blockedEmails: { email: string; reason: string | null; created_at: string }[] }) {
+  const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -39,7 +42,7 @@ export default function GovernanceTable({ organizations, blockedEmails }: { orga
     start(async () => {
       const result = await task();
       setMessage(result.success ? { ok: true, text: result.message } : { ok: false, text: result.error });
-      if (result.success) { setDialog(null); setConfirm(""); setReason(""); setBlockEmail(false); setImmediate(false); }
+      if (result.success) { setDialog(null); setConfirm(""); setReason(""); setBlockEmail(false); setImmediate(false); router.refresh(); }
     });
   }
 
@@ -60,6 +63,7 @@ export default function GovernanceTable({ organizations, blockedEmails }: { orga
             <td>{org.member_count}</td>
             <td>{date(org.last_sign_in_at)}</td>
             <td className="super-actions">
+              {org.is_default ? <small>Organización principal (protegida)</small> : <>
               {org.billing_status === "active" || org.billing_status === "past_due"
                 ? <button type="button" title="Suspender" disabled={pending} onClick={() => { setDialog({ kind: "suspend", org }); setReason(""); }}><PauseCircle size={15}/> Suspender</button>
                 : !org.deletion_scheduled_at && <button type="button" title="Reactivar" disabled={pending} onClick={() => act(() => setOrganizationStatus(org.organization_id, "active", "", false))}><CirclePlay size={15}/> Reactivar</button>}
@@ -70,6 +74,7 @@ export default function GovernanceTable({ organizations, blockedEmails }: { orga
                 ? <button type="button" disabled={pending} onClick={() => act(() => cancelDeletion(org.organization_id))}><RotateCcw size={15}/> Cancelar eliminación</button>
                 : null}
               <button type="button" className="is-danger" disabled={pending} onClick={() => { setDialog({ kind: "delete", org }); setConfirm(""); setImmediate(false); }}><Trash2 size={15}/> Eliminar</button>
+              </>}
             </td>
           </tr>)}</tbody>
         </table>

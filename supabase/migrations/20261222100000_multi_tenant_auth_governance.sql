@@ -283,10 +283,11 @@ language sql stable security definer set search_path = '' as $$
     and not exists (select 1 from public.blocked_emails b where b.email = public.current_email())
 $$;
 
-create or replace function public.my_organizations()
-returns table (organization_id uuid, name text, slug text, role text, billing_status text, suspended_reason text, plan_code text, deletion_scheduled_at timestamptz, is_blocked boolean)
+drop function if exists public.my_organizations();
+create function public.my_organizations()
+returns table (organization_id uuid, name text, slug text, role text, billing_status text, suspended_reason text, plan_code text, deletion_scheduled_at timestamptz, is_blocked boolean, is_default boolean, custom_domain text)
 language sql stable security definer set search_path = '' as $$
-  select o.id, o.name, o.slug, m.role, o.billing_status, o.suspended_reason, o.plan_code, o.deletion_scheduled_at, m.is_blocked
+  select o.id, o.name, o.slug, m.role, o.billing_status, o.suspended_reason, o.plan_code, o.deletion_scheduled_at, m.is_blocked, o.is_default, o.custom_domain
   from public.organization_members m join public.organizations o on o.id = m.organization_id
   where m.user_id = (select auth.uid())
   order by (o.billing_status in ('active', 'past_due') and o.deletion_scheduled_at is null and not m.is_blocked) desc, o.created_at
@@ -498,9 +499,10 @@ begin
   if not public.is_platform_admin() then raise exception 'platform_admin_required' using errcode = '42501'; end if;
 end $$;
 
-create or replace function public.admin_list_organizations()
+drop function if exists public.admin_list_organizations();
+create function public.admin_list_organizations()
 returns table (organization_id uuid, name text, slug text, owner_email text, billing_status text, suspended_reason text, plan_code text,
-  property_count bigint, member_count bigint, last_sign_in_at timestamptz, created_at timestamptz, deletion_scheduled_at timestamptz, owner_blocked boolean)
+  property_count bigint, member_count bigint, last_sign_in_at timestamptz, created_at timestamptz, deletion_scheduled_at timestamptz, owner_blocked boolean, is_default boolean)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   perform private.require_platform_admin();
@@ -510,7 +512,8 @@ begin
     (select count(*) from public.organization_members m where m.organization_id = o.id),
     (select max(u.last_sign_in_at) from public.organization_members m join auth.users u on u.id = m.user_id where m.organization_id = o.id),
     o.created_at, o.deletion_scheduled_at,
-    exists (select 1 from public.blocked_emails b where b.email = o.owner_email)
+    exists (select 1 from public.blocked_emails b where b.email = o.owner_email),
+    o.is_default
   from public.organizations o order by o.created_at;
 end $$;
 

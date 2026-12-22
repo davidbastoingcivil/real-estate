@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ACTIVE_ORG_COOKIE, isOperational, type MyOrganization, type PublicOrganization } from "@/lib/tenancy/types";
@@ -20,6 +21,7 @@ type AccountState = { user: User | null; organizations: MyOrganization[]; isPlat
 
 /** Session, memberships and platform role of the current request. */
 export async function getAccountState(supabase?: SupabaseClient): Promise<AccountState & { supabase: SupabaseClient }> {
+  await connection(); // per-request data: never prerender
   const client = supabase ?? await createSupabaseServerClient();
   const { data: { user } } = await client.auth.getUser();
   if (!user) return { supabase: client, user: null, organizations: [], isPlatformAdmin: false, emailBlocked: false };

@@ -34,7 +34,7 @@ const defaultPropertyTypes: PropertyTypeOption[] = ["Casa", "Apartamento", "Vill
   id: label.toLocaleLowerCase("es"), label,
 }));
 
-export default function PropertyForm({ initialData, propertyTypes = [] }: { initialData?: PropertyFormData; propertyTypes?: PropertyTypeOption[] }) {
+export default function PropertyForm({ initialData, propertyTypes = [], organizationId }: { initialData?: PropertyFormData; propertyTypes?: PropertyTypeOption[]; organizationId: string }) {
   const router = useRouter();
   const [form, setForm] = useState<Omit<PropertyFormData, "id">>(initialData || empty);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -143,7 +143,7 @@ export default function PropertyForm({ initialData, propertyTypes = [] }: { init
         }
         if (file.size > 50 * 1024 * 1024) throw new Error(`${file.name} supera el máximo de 50 MB.`);
         const extension = file.name.split(".").pop()?.toLocaleLowerCase("es") || "bin";
-        const path = `properties/${crypto.randomUUID()}.${extension}`;
+        const path = `${organizationId}/properties/${crypto.randomUUID()}.${extension}`;
         const { error } = await supabase.storage.from("property-images").upload(path, file, { cacheControl: "3600", upsert: false, contentType: file.type });
         if (error) throw error;
         const url = supabase.storage.from("property-images").getPublicUrl(path).data.publicUrl;

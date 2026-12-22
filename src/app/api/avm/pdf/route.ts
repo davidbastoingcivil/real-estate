@@ -3,6 +3,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { NextResponse } from "next/server";
 import ValuationReportDocument from "@/lib/pdf/ValuationReportDocument";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { hostFromRequest, requireAdmin, resolvePublicOrganization, TenantAccessError } from "@/lib/tenancy/server";
 import { addReportImage, CadastralValidationError, getGovernmentReportData } from "@/lib/pdf/governmentData";
 import type { CadastralProperty } from "@/lib/pdf/types";
 import type { CadastralReportData } from "@/lib/pdf/types";
@@ -14,7 +15,7 @@ export const maxDuration = 30;
 function cadastralProperty(databaseRow: Record<string, unknown>): CadastralProperty {
   const optionalNumber = (value: unknown) => value === null || value === undefined || value === "" ? null : Number(value);
   return {
-    id: Number(databaseRow.id), title: String(databaseRow.title || "Inmueble sin título"), slug: String(databaseRow.slug || "inmueble"),
+    id: Number(databaseRow.id), organization_id: String(databaseRow.organization_id), title: String(databaseRow.title || "Inmueble sin título"), slug: String(databaseRow.slug || "inmueble"),
     description: typeof databaseRow.description === "string" ? databaseRow.description : null,
     price: Number(databaseRow.price) || 0, area: Number(databaseRow.area) || 0, type: String(databaseRow.type || "Inmueble"),
     location: String(databaseRow.location || "Ubicación no registrada"), municipality: typeof databaseRow.municipality === "string" ? databaseRow.municipality : null,
@@ -71,9 +72,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Los valores financieros están fuera del rango permitido." }, { status: 400 });
     }
     const supabase = await createSupabaseServerClient();
-    const { data: row, error } = await supabase.from("properties").select("*").eq("id", id).eq("is_published", true).maybeSingle();
+    // Visitors only get reports of the organization that owns the site they are browsing.
+    const organization = await resolvePublicOrganization(supabase, hostFromRequest(request));
+    if (!organization) return NextResponse.json({ error: "Este sitio no está disponible." }, { status: 404 });
+    const { data: row, error } = await supabase.from("properties").select("*").eq("id", id).eq("organization_id", organization.id).eq("is_published", true).maybeSingle();
     if (error) throw new Error(`No se pudo consultar el inmueble: ${error.message}`);
     if (!row) return NextResponse.json({ error: "No se encontró un inmueble publicado con ese identificador." }, { status: 404 });
+    const { data: allowed } = await supabase.rpc("consume_usage", { p_organization_id: organization.id, p_metric: "reports" });
+    if (allowed !== true) return NextResponse.json({ error: "Los informes de este sitio no están disponibles en este momento. Escríbele al asesor por WhatsApp." }, { status: 429 });
     const property = cadastralProperty(row as Record<string, unknown>);
     const price = property.price;
     const downPayment = price * percent / 100;
@@ -105,25 +111,35 @@ export async function GET(request: Request) {
     let propertyId = requestedPropertyId;
     let isAdminValuationRequest = false;
 
+    let organizationId: string;
     if (valuationId) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return NextResponse.json({ error: "Inicia sesión como administrador para descargar este informe." }, { status: 401 });
-      const { data: admin } = await supabase.from("admin_users").select("user_id").eq("user_id", user.id).maybeSingle();
-      if (!admin) return NextResponse.json({ error: "Solo un administrador puede descargar informes guardados." }, { status: 403 });
+      try { organizationId = (await requireAdmin()).organization.organization_id; }
+      catch (error) {
+        if (error instanceof TenantAccessError) return NextResponse.json({ error: error.message }, { status: error.status });
+        throw error;
+      }
       const { data: saved, error: savedError } = await supabase.from("property_valuations").select("property_id").eq("id", valuationId).maybeSingle();
       if (savedError || !saved?.property_id) return NextResponse.json({ error: "No se encontró el inmueble asociado al informe guardado." }, { status: 404 });
       propertyId = String(saved.property_id);
       isAdminValuationRequest = true;
+    } else {
+      const organization = await resolvePublicOrganization(supabase, hostFromRequest(request));
+      if (!organization) return NextResponse.json({ error: "Este sitio no está disponible." }, { status: 404 });
+      organizationId = organization.id;
     }
 
     const id = Number(propertyId);
     if (!Number.isSafeInteger(id) || id < 1) return NextResponse.json({ error: "property_id debe ser válido." }, { status: 400 });
-    let query = supabase.from("properties").select("*").eq("id", id);
+    let query = supabase.from("properties").select("*").eq("id", id).eq("organization_id", organizationId);
     if (!isAdminValuationRequest) query = query.eq("is_published", true);
     const { data: row, error } = await query.maybeSingle();
     if (error) throw new Error(`No se pudo consultar el inmueble: ${error.message}`);
     if (!row) return NextResponse.json({ error: "No se encontró un inmueble disponible con ese identificador." }, { status: 404 });
 
+    if (!isAdminValuationRequest) {
+      const { data: allowed } = await supabase.rpc("consume_usage", { p_organization_id: organizationId, p_metric: "reports" });
+      if (allowed !== true) return NextResponse.json({ error: "Los informes de este sitio no están disponibles en este momento." }, { status: 429 });
+    }
     const property = cadastralProperty(row as Record<string, unknown>);
     return await renderReport(property, supabase, null, null);
   } catch (error) {

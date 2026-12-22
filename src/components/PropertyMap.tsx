@@ -247,7 +247,7 @@ function ClusteredProperties({ properties, analysisMode, stats }: {
   })}</>;
 }
 
-function BoundsSearch({ fallback, onResults }: { fallback: Property[]; onResults: (properties: Property[]) => void }) {
+function BoundsSearch({ fallback, onResults, organizationId }: { fallback: Property[]; onResults: (properties: Property[]) => void; organizationId: string | null }) {
   const map = useMap();
   const requestSequence = useRef(0);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -260,7 +260,7 @@ function BoundsSearch({ fallback, onResults }: { fallback: Property[]; onResults
     const polygon = `POLYGON((${coord(west)} ${coord(south)},${coord(east)} ${coord(south)},${coord(east)} ${coord(north)},${coord(west)} ${coord(north)},${coord(west)} ${coord(south)}))`;
     const supabase = getSupabaseClient();
     if (supabase) {
-      let { data, error } = await supabase.rpc("get_properties_in_bounds_v2", { bounds_wkt: polygon, limit_count: 500 });
+      let { data, error } = await supabase.rpc("get_properties_in_bounds_v2", { bounds_wkt: polygon, limit_count: 500, p_organization_id: organizationId });
       if (error) {
         // Backwards compatible while the additive v2 migration is pending.
         const legacy = await supabase.rpc("get_properties_in_bounds", { bounds_wkt: polygon });
@@ -277,7 +277,7 @@ function BoundsSearch({ fallback, onResults }: { fallback: Property[]; onResults
     if (requestId !== requestSequence.current) return;
     // Keep the existing catalog map usable until the additive PostGIS migration is applied.
     onResults(fallback.filter(property => located(property) && bounds.contains([property.lat, property.lng])));
-  }, [fallback, map, onResults]);
+  }, [fallback, map, onResults, organizationId]);
   useMapEvents({ moveend: () => {
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
     debounceTimer.current = setTimeout(() => void search(), 180);
@@ -288,7 +288,7 @@ function BoundsSearch({ fallback, onResults }: { fallback: Property[]; onResults
 }
 
 export default function PropertyMap() {
-  const { visibleProperties } = usePropertyApp();
+  const { visibleProperties, organization } = usePropertyApp();
   const allLocated = useMemo(() => visibleProperties.filter(located), [visibleProperties]);
   const selectionKey = allLocated.map(property => property.slug).join("|");
   const [boundsResult, setBoundsResult] = useState<{ selection: string; properties: Property[] } | null>(null);
@@ -317,7 +317,7 @@ export default function PropertyMap() {
       <MapControls basemapStyle={basemapStyle} onStyleChange={setBasemapStyle} analysisMode={analysisMode} onAnalysisToggle={() => setAnalysisMode(value => !value)}/>
       <ArcGISBasemap style={basemapStyle} onStatus={handleBasemapStatus}/>
       <FitVisibleProperties properties={allLocated}/>
-      <BoundsSearch fallback={allLocated} onResults={handleResults}/>
+      <BoundsSearch fallback={allLocated} onResults={handleResults} organizationId={organization?.id ?? null}/>
       <ClusteredProperties properties={mapProperties} analysisMode={analysisMode} stats={marketStats}/>
     </MapContainer>
   </div>;

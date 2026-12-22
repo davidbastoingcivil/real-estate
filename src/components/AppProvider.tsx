@@ -1,6 +1,7 @@
 "use client";
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { properties, type Property } from "@/data/properties";
+import type { Property } from "@/data/properties";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { propertyFromDatabase, type PropertyDatabaseRow } from "@/lib/supabase/properties";
 
@@ -16,16 +17,19 @@ export const defaultBrandSettings: BrandSettings = {
   colors: { forest: "#10251b", gold: "#b99a5d", ink: "#171a17", paper: "#f8f7f3" },
 };
 export type SearchFilters = { query: string; codeQuery: string; category: string; type: string; minPrice: number; maxPrice: number; bedrooms: number; bathrooms: number; minArea: number; maxArea: number; sortBy: "recommended" | "price-asc" | "price-desc" | "area-desc" };
-type AppContextValue = { filters: SearchFilters; setFilters: (next: Partial<SearchFilters>) => void; visibleProperties: Property[]; allProperties: Property[]; contentLoaded: boolean; favorites: string[]; toggleFavorite: (id: string) => void; settings: BrandSettings; reloadContent: () => Promise<void>; setSettings: (settings: BrandSettings) => void };
+type SiteOrganization = { id: string; slug: string; name: string; billing_status: string };
+type AppContextValue = { organization: SiteOrganization | null; siteUnavailable: boolean; filters: SearchFilters; setFilters: (next: Partial<SearchFilters>) => void; visibleProperties: Property[]; allProperties: Property[]; contentLoaded: boolean; favorites: string[]; toggleFavorite: (id: string) => void; settings: BrandSettings; reloadContent: () => Promise<void>; setSettings: (settings: BrandSettings) => void };
 export const defaultSearchFilters: SearchFilters = { query: "", codeQuery: "", category: "Todas", type: "Todos", minPrice: 0, maxPrice: 1500000000, bedrooms: 0, bathrooms: 0, minArea: 0, maxArea: 1000, sortBy: "recommended" };
 const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [filters, update] = useState(defaultSearchFilters);
   const [favorites, setFavorites] = useState<string[]>([]);
-  const [allProperties, setAllProperties] = useState(properties);
+  const [allProperties, setAllProperties] = useState<Property[]>([]);
   const [settings, setSettings] = useState(defaultBrandSettings);
   const [clientReady, setClientReady] = useState(false);
   const [contentLoaded, setContentLoaded] = useState(false);
+  const [organization, setOrganization] = useState<SiteOrganization | null>(null);
+  const [siteUnavailable, setSiteUnavailable] = useState(false);
   useEffect(() => { try { setFavorites(JSON.parse(localStorage.getItem("dbre-favorites") || "[]")); } catch { setFavorites([]); } setClientReady(true); }, []);
   const setFilters = (next: Partial<SearchFilters>) => update(current => ({ ...current, ...next }));
   const toggleFavorite = (id: string) => setFavorites(current => { const next = current.includes(id) ? current.filter(item => item !== id) : [...current, id]; localStorage.setItem("dbre-favorites", JSON.stringify(next)); return next; });
@@ -33,9 +37,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const supabase = getSupabaseClient();
     if (!supabase) { setContentLoaded(true); return; }
     try {
+      // Each host serves one organization: custom domain, "<slug>.<platform domain>" or the default one.
+      const { data: resolved, error: resolveError } = await supabase.rpc("resolve_public_organization", { p_host: window.location.hostname });
+      const org = (Array.isArray(resolved) ? resolved[0] : resolved) as SiteOrganization | undefined;
+      if (resolveError || !org) throw new Error(resolveError?.message || "No se encontró la inmobiliaria de este sitio.");
+      setOrganization(org);
+      if (org.billing_status !== "active" && org.billing_status !== "past_due") {
+        setSiteUnavailable(true);
+        setAllProperties([]);
+        return;
+      }
+      setSiteUnavailable(false);
       const [listingsResult, settingsResult] = await Promise.all([
-        supabase.from("properties").select("*").eq("is_published", true).order("updated_at", { ascending: false }),
-        supabase.from("site_settings").select("data").eq("id", "brand").maybeSingle(),
+        supabase.from("properties").select("*").eq("organization_id", org.id).eq("is_published", true).order("updated_at", { ascending: false }),
+        supabase.from("site_settings").select("data").eq("organization_id", org.id).eq("id", "brand").maybeSingle(),
       ]);
       if (!listingsResult.error && listingsResult.data) setAllProperties((listingsResult.data as unknown as PropertyDatabaseRow[]).map(propertyFromDatabase));
       else if (listingsResult.error) console.error("No se pudo cargar el catálogo de Supabase", listingsResult.error.message);
@@ -65,6 +80,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (filters.sortBy === "area-desc") return b.area - a.area;
     return Number(Boolean(b.featured)) - Number(Boolean(a.featured));
   }), [filters, allProperties]);
-  return <AppContext.Provider value={{ filters, setFilters, visibleProperties, allProperties, contentLoaded, favorites, toggleFavorite, settings, reloadContent, setSettings }}>{children}</AppContext.Provider>;
+  const pathname = usePathname();
+  const platformRoute = /^\/(admin|login|auth|onboarding|billing-locked)(\/|$)/.test(pathname || "");
+  return <AppContext.Provider value={{ organization, siteUnavailable, filters, setFilters, visibleProperties, allProperties, contentLoaded, favorites, toggleFavorite, settings, reloadContent, setSettings }}>
+    {siteUnavailable && !platformRoute
+      ? <main className="site-unavailable" role="alert"><h1>Sitio temporalmente no disponible</h1><p>El catálogo de {organization?.name || "esta inmobiliaria"} está fuera de línea por el momento. Vuelve a intentarlo más tarde.</p></main>
+      : children}
+  </AppContext.Provider>;
 }
 export function usePropertyApp() { const value = useContext(AppContext); if (!value) throw new Error("usePropertyApp debe usarse dentro de AppProvider"); return value; }

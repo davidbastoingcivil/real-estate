@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { calculatePropertyValuation, savePropertyValuation } from "@/lib/avm/valuationEngine";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireAdmin, TenantAccessError } from "@/lib/tenancy/server";
 
 export const dynamic = "force-dynamic";
 
@@ -17,20 +17,15 @@ export async function POST(request: Request) {
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const valuation = await calculatePropertyValuation(supabase, propertyId);
-    const { data: { user } } = await supabase.auth.getUser();
-    let valuationId: string | null = null;
-    let isAdmin = false;
-    if (user) {
-      const { data: admin } = await supabase.from("admin_users").select("user_id").eq("user_id", user.id).maybeSingle();
-      isAdmin = Boolean(admin);
-      if (admin && body.persist === true) valuationId = await savePropertyValuation(supabase, valuation, user.id);
-    }
-    return NextResponse.json({ ...valuation, valuation_id: valuationId, is_admin: isAdmin }, {
+    // Comparables are tenant data: valuations are an internal tool of each organization.
+    const { supabase, user, organization } = await requireAdmin();
+    const valuation = await calculatePropertyValuation(supabase, propertyId, organization.organization_id);
+    const valuationId = body.persist === true ? await savePropertyValuation(supabase, valuation, user.id) : null;
+    return NextResponse.json({ ...valuation, valuation_id: valuationId, is_admin: true }, {
       headers: { "Cache-Control": "private, no-store, max-age=0" },
     });
   } catch (error) {
+    if (error instanceof TenantAccessError) return NextResponse.json({ error: error.message }, { status: error.status });
     const message = error instanceof Error ? error.message : "No se pudo calcular la estimación.";
     return NextResponse.json({ error: message }, { status: message.includes("No se encontró") ? 404 : 503 });
   }

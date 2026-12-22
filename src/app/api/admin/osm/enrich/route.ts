@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireAdmin, TenantAccessError } from "@/lib/tenancy/server";
 import { osmUserAgent, syncOsmAnalytics } from "@/lib/integrations/osm";
 
 export const dynamic = "force-dynamic";
@@ -66,18 +66,20 @@ export async function POST(request: Request) {
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) return response({ error: "Inicia sesión como administrador para consultar OpenStreetMap." }, 401);
-    const { data: admin, error: adminError } = await supabase.from("admin_users").select("user_id").eq("user_id", user.id).maybeSingle();
-    if (adminError || !admin) return response({ error: "La cuenta no tiene permisos para actualizar la inteligencia territorial." }, 403);
+    let context;
+    try { context = await requireAdmin(); }
+    catch (error) {
+      if (error instanceof TenantAccessError) return response({ error: error.message }, error.status);
+      throw error;
+    }
+    const supabase = context.supabase;
 
     const propertyId = body.property_id === undefined ? null : Number(body.property_id);
     if (body.property_id !== undefined && (!Number.isSafeInteger(propertyId) || (propertyId ?? 0) < 1)) {
       return response({ error: "El identificador del inmueble no es válido." }, 400);
     }
     if (propertyId !== null) {
-      const { data: property, error } = await supabase.from("properties").select("id,lat,lng").eq("id", propertyId).maybeSingle();
+      const { data: property, error } = await supabase.from("properties").select("id,lat,lng").eq("id", propertyId).eq("organization_id", context.organization.organization_id).maybeSingle();
       if (error || !property) return response({ error: "No encontramos el inmueble que se va a actualizar." }, 404);
       if (Math.abs(Number(property.lat) - lat) > 0.00001 || Math.abs(Number(property.lng) - lng) > 0.00001) {
         return response({ error: "Las coordenadas cambiaron. Guarda de nuevo el inmueble antes de consultar su entorno." }, 409);

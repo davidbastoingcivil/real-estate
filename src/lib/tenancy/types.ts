@@ -12,6 +12,8 @@ export type MyOrganization = {
   plan_code: string;
   deletion_scheduled_at: string | null;
   is_blocked: boolean;
+  is_default: boolean;
+  custom_domain: string | null;
 };
 
 /** Result of `resolve_public_organization(host)`: the tenant a public page belongs to. */

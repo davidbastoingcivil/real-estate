@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { syncPropertyIntegrations, type PropertySyncSummary } from "@/lib/integrations/propertySync";
 import { isBogotaChip, parseBogotaCadastralCsv, type BogotaParcel } from "@/lib/integrations/bogotaCadastre";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireAdmin, TenantAccessError, type AdminContext } from "@/lib/tenancy/server";
 import type { AudioTour, ProjectDossier, VideoPresentation } from "@/data/properties";
 
 export type PropertyInput = {
@@ -65,17 +65,27 @@ function legacyPropertyValues(values: ReturnType<typeof dbValues>) {
 
 const migrationWarning = "Se guardaron los datos básicos. Aún faltan migraciones de Supabase: los campos catastrales ampliados, la ficha del proyecto y los enlaces multimedia no se guardaron. Ejecuta las migraciones pendientes para habilitarlos.";
 
-async function authorizedClient() {
-  const supabase = await createSupabaseServerClient();
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) throw new Error("Inicia sesión para administrar los inmuebles.");
-  const { data: admin, error: adminError } = await supabase
-    .from("admin_users")
-    .select("user_id")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (adminError || !admin) throw new Error("Tu cuenta no tiene permisos de administrador.");
-  return supabase;
+async function authorizedContext(roles?: AdminContext["organization"]["role"][]) {
+  return requireAdmin(roles);
+}
+
+async function authorizedClient(roles?: AdminContext["organization"]["role"][]) {
+  return (await authorizedContext(roles)).supabase;
+}
+
+/** Database errors that deserve a clear message for the administrator. */
+function friendlyError(error: unknown, fallback: string) {
+  if (error instanceof TenantAccessError) return error.message;
+  const message = error instanceof Error ? error.message : typeof error === "object" && error && "message" in error ? String((error as { message: unknown }).message) : "";
+  if (/plan_property_limit/.test(message)) return "Tu plan alcanzó el máximo de inmuebles. Mejora el plan o archiva inmuebles vendidos.";
+  if (/row-level security|permission denied|42501/i.test(message)) return "Tu rol no tiene permiso para esta acción o la organización está suspendida.";
+  return message || fallback;
+}
+
+/** Croma (IGAC/DANE) lookups count against the plan's monthly quota. */
+async function reserveOfficialSync(context: AdminContext) {
+  const { data, error } = await context.supabase.rpc("consume_usage", { p_organization_id: context.organization.organization_id, p_metric: "official_syncs" });
+  return !error && data === true;
 }
 
 function validate(data: PropertyInput) {
@@ -190,10 +200,12 @@ function slugify(value: string) {
  * only consulted for a newly registered property (`includeOfficial: true`); edits and
  * imports refresh OpenStreetMap only.
  */
-function scheduleIntegrationSync(supabase: Awaited<ReturnType<typeof authorizedClient>>, propertyId: number, { includeOfficial }: { includeOfficial: boolean }) {
+function scheduleIntegrationSync(context: AdminContext, propertyId: number, { includeOfficial }: { includeOfficial: boolean }) {
   after(async () => {
     try {
-      const summary = await syncPropertyIntegrations(supabase, propertyId, { includeOfficial });
+      const official = includeOfficial && await reserveOfficialSync(context);
+      if (includeOfficial && !official) console.warn("[property-sync] cuota mensual de consultas oficiales agotada", context.organization.slug);
+      const summary = await syncPropertyIntegrations(context.supabase, propertyId, { includeOfficial: official });
       console.info("[property-sync]", JSON.stringify(summary));
       revalidatePath("/admin");
     } catch (error) {
@@ -210,21 +222,22 @@ function refreshCatalog() {
 
 export async function createProperty(data: PropertyInput): Promise<ActionResult> {
   try {
-    const supabase = await authorizedClient();
+    const context = await authorizedContext();
+    const supabase = context.supabase;
+    const organization_id = context.organization.organization_id;
+    // Slugs are unique across the platform (public URLs); other organizations' rows are
+    // invisible here, so a collision is detected on insert and retried with a suffix.
     const baseSlug = slugify(data.title);
-    let slug = baseSlug;
-    let suffix = 2;
-    while (true) {
-      const { data: existing, error } = await supabase.from("properties").select("id").eq("slug", slug).maybeSingle();
-      if (error) throw error;
-      if (!existing) break;
-      slug = `${baseSlug}-${suffix++}`;
-    }
-    const values = { ...dbValues(data), slug };
+    const values = { ...dbValues(data), slug: baseSlug, organization_id };
     let { data: created, error } = await supabase.from("properties").insert(values).select("id").single();
+    for (let attempt = 2; error?.code === "23505" && /slug/.test(error.message) && attempt < 8; attempt++) {
+      values.slug = `${baseSlug}-${attempt === 2 ? 2 : crypto.randomUUID().slice(0, 6)}`;
+      ({ data: created, error } = await supabase.from("properties").insert(values).select("id").single());
+    }
+    const slug = values.slug;
     let migrationPending = false;
     if (error && isMissingMigrationColumn(error)) {
-      const legacy = { ...legacyPropertyValues(values as ReturnType<typeof dbValues>), slug };
+      const legacy = { ...legacyPropertyValues(values as ReturnType<typeof dbValues>), slug, organization_id };
       const fallback = await supabase.from("properties").insert(legacy).select("id").single();
       created = fallback.data;
       error = fallback.error;
@@ -236,21 +249,22 @@ export async function createProperty(data: PropertyInput): Promise<ActionResult>
       const { error: featuredError } = await supabase.rpc("set_featured_property", { target_id: created.id });
       if (featuredError) throw featuredError;
     }
-    scheduleIntegrationSync(supabase, Number(created.id), { includeOfficial: true });
+    scheduleIntegrationSync(context, Number(created.id), { includeOfficial: true });
     refreshCatalog();
     return migrationPending ? { success: true, warning: migrationWarning, propertyId: Number(created.id) } : { success: true, propertyId: Number(created.id) };
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : "No se pudo crear el inmueble." };
+    return { success: false, error: friendlyError(error, "No se pudo crear el inmueble.") };
   }
 }
 
 export async function updateProperty(id: number, data: PropertyInput): Promise<ActionResult> {
   try {
     if (!Number.isSafeInteger(id) || id < 1) throw new Error("El identificador del inmueble no es válido.");
-    const supabase = await authorizedClient();
-    const { data: existing, error: readError } = await supabase.from("properties").select("*").eq("id", id).maybeSingle();
+    const context = await authorizedContext();
+    const supabase = context.supabase;
+    const { data: existing, error: readError } = await supabase.from("properties").select("*").eq("id", id).eq("organization_id", context.organization.organization_id).maybeSingle();
     if (readError) throw readError;
-    if (!existing) throw new Error("El inmueble ya no existe.");
+    if (!existing) throw new Error("El inmueble ya no existe o pertenece a otra organización.");
     const values = dbValues(data);
     let { error } = await supabase.from("properties").update(values).eq("id", id);
     let migrationPending = false;
@@ -267,11 +281,11 @@ export async function updateProperty(id: number, data: PropertyInput): Promise<A
     const previousFiles = migrationPending ? (existing.images || []) : [...(existing.images || []), ...mediaUrls(existing.audio_tours), ...mediaUrls(existing.video_presentations)];
     const retainedFiles = migrationPending ? data.images : [...data.images, ...mediaUrls(data.audio_tours), ...mediaUrls(data.video_presentations)];
     await removeUnreferencedStorageFiles(supabase, previousFiles, retainedFiles);
-    scheduleIntegrationSync(supabase, id, { includeOfficial: false });
+    scheduleIntegrationSync(context, id, { includeOfficial: false });
     refreshCatalog();
     return migrationPending ? { success: true, warning: migrationWarning, propertyId: id } : { success: true, propertyId: id };
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : "No se pudo actualizar el inmueble." };
+    return { success: false, error: friendlyError(error, "No se pudo actualizar el inmueble.") };
   }
 }
 
@@ -279,13 +293,14 @@ export async function updateProperty(id: number, data: PropertyInput): Promise<A
 export async function resyncPropertyIntegrations(id: number): Promise<{ success: true; summary: PropertySyncSummary } | { success: false; error: string }> {
   try {
     if (!Number.isSafeInteger(id) || id < 1) throw new Error("El identificador del inmueble no es válido.");
-    const supabase = await authorizedClient();
-    const summary = await syncPropertyIntegrations(supabase, id, { force: true });
+    const context = await authorizedContext();
+    if (!await reserveOfficialSync(context)) throw new Error("Tu plan agotó las consultas oficiales (IGAC/DANE) de este mes. Se renuevan el día 1 o al mejorar el plan.");
+    const summary = await syncPropertyIntegrations(context.supabase, id, { force: true });
     revalidatePath("/admin");
     revalidatePath(`/admin/properties/${id}`);
     return { success: true, summary };
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : "No se pudo sincronizar el inmueble." };
+    return { success: false, error: friendlyError(error, "No se pudo sincronizar el inmueble.") };
   }
 }
 
@@ -299,7 +314,8 @@ export async function importBogotaCadastralCsv(id: number, csvText: string): Pro
     if (!Number.isSafeInteger(id) || id < 1) throw new Error("El identificador del inmueble no es válido.");
     if (typeof csvText !== "string" || !csvText.trim()) throw new Error("El archivo está vacío.");
     if (csvText.length > 5_000_000) throw new Error("El archivo supera 5 MB. Descarga solo el predio del inmueble.");
-    const supabase = await authorizedClient();
+    const context = await authorizedContext();
+    const supabase = context.supabase;
     const { data: property, error } = await supabase.from("properties")
       .select("id,chip,cadastral_id,national_cadastral_number,municipality,municipality_code")
       .eq("id", id).maybeSingle();
@@ -368,7 +384,7 @@ export async function importBogotaCadastralCsv(id: number, csvText: string): Pro
     }, { onConflict: "property_id" });
     if (cacheError) throw cacheError;
 
-    scheduleIntegrationSync(supabase, id, { includeOfficial: false });
+    scheduleIntegrationSync(context, id, { includeOfficial: false });
     revalidatePath("/admin");
     revalidatePath(`/admin/properties/${id}`);
     return { success: true, parcel: match };
@@ -380,17 +396,18 @@ export async function importBogotaCadastralCsv(id: number, csvText: string): Pro
 export async function deleteProperty(id: number): Promise<ActionResult> {
   try {
     if (!Number.isSafeInteger(id) || id < 1) throw new Error("El identificador del inmueble no es válido.");
-    const supabase = await authorizedClient();
+    const supabase = await authorizedClient(["owner", "admin"]);
     const { data: existing, error: readError } = await supabase.from("properties").select("*").eq("id", id).maybeSingle();
     if (readError) throw readError;
     if (!existing) throw new Error("El inmueble ya no existe.");
-    const { error } = await supabase.from("properties").delete().eq("id", id);
+    const { error, count } = await supabase.from("properties").delete({ count: "exact" }).eq("id", id);
     if (error) throw error;
+    if (!count) throw new Error("No tienes permiso para eliminar este inmueble.");
     await removeUnreferencedStorageFiles(supabase, [...(existing.images || []), ...mediaUrls(existing.audio_tours), ...mediaUrls(existing.video_presentations)], []);
     refreshCatalog();
     return { success: true };
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : "No se pudo eliminar el inmueble." };
+    return { success: false, error: friendlyError(error, "No se pudo eliminar el inmueble.") };
   }
 }
 

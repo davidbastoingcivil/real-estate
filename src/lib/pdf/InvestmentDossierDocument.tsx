@@ -5,6 +5,7 @@ export type InvestmentDossierData = {
   generatedAt: string;
   client: { name: string; whatsapp: string };
   advisor: { name: string; role: string; phone: string };
+  brand: { name: string; subtitle: string; mark: string };
   property: { id: string; slug: string; title: string; code: string; type: string; operation: string; location: string; price: number; periodicity: string; area: number; bedrooms: number; bathrooms: number; garages: number; description: string };
   dossier: ProjectDossier;
   simulation: { downPayment: number; downPaymentPercent: number; annualRate: number; termYears: number; financedCapital: number; monthlyPayment: number; monthlyRent: number; grossYield: number; cashFlow: number };
@@ -77,7 +78,7 @@ const styles = StyleSheet.create({
 
 function Footer({ data, darkMode = false }: { data: InvestmentDossierData; darkMode?: boolean }) {
   const footer = darkMode ? styles.financeFooter : styles.footer;
-  return <View style={footer} fixed><Text>DAVID BASTO REAL ESTATE · DOSSIER PERSONALIZADO</Text><Text>{data.property.code} · {data.generatedAt}</Text></View>;
+  return <View style={footer} fixed><Text>{data.brand.name.toUpperCase()} · DOSSIER PERSONALIZADO</Text><Text>{data.property.code} · {data.generatedAt}</Text></View>;
 }
 
 function Section({ section }: { section: NonNullable<ProjectDossier["sections"]>[number] }) {
@@ -91,9 +92,9 @@ function Section({ section }: { section: NonNullable<ProjectDossier["sections"]>
 export default function InvestmentDossierDocument({ data }: { data: InvestmentDossierData }) {
   const projectDescription = data.dossier.description || data.property.description;
   const sections = data.dossier.sections?.length ? data.dossier.sections : [{ title: "Sobre el inmueble", description: projectDescription, items: [] }];
-  return <Document title={`Dossier ${data.property.title} - ${data.client.name}`} author="David Basto Real Estate" subject="Ficha comercial y simulación financiera personalizada">
+  return <Document title={`Dossier ${data.property.title} - ${data.client.name}`} author={data.brand.name} subject="Ficha comercial y simulación financiera personalizada">
     <Page size="A4" style={styles.cover}>
-      <View style={styles.coverTop}><View style={styles.brandBox}><Text style={styles.brandMark}>DB</Text><Text style={styles.brandLabel}>REAL ESTATE</Text></View><View style={styles.builder}><Text>{(data.dossier.developer || "PROPIEDADES CON PROPÓSITO").toUpperCase()}</Text></View></View>
+      <View style={styles.coverTop}><View style={styles.brandBox}><Text style={styles.brandMark}>{data.brand.mark}</Text><Text style={styles.brandLabel}>{data.brand.subtitle.toUpperCase()}</Text></View><View style={styles.builder}><Text>{(data.dossier.developer || "PROPIEDADES CON PROPÓSITO").toUpperCase()}</Text></View></View>
       <Text style={styles.eyebrow}>DOSSIER EXCLUSIVO · {data.property.location.toUpperCase()}</Text>
       <Text style={styles.coverTitle}>{data.dossier.tagline || data.property.title}</Text>
       <Text style={styles.coverText}>{projectDescription}</Text>
@@ -113,7 +114,7 @@ export default function InvestmentDossierDocument({ data }: { data: InvestmentDo
       <Footer data={data} darkMode/>
     </Page>
     <Page size="A4" style={styles.page}>
-      <View style={styles.pageHead}><View><Text style={styles.pageEyebrow}>FICHA TÉCNICA · {data.dossier.developer || "DAVID BASTO REAL ESTATE"}</Text><Text style={styles.pageTitle}>Arquitectura y espacios</Text><Text style={styles.locationLine}>{data.property.location}{data.dossier.travelTime ? ` · ${data.dossier.travelTime}` : ""}</Text></View><Text style={styles.pageBrand}>DB</Text></View>
+      <View style={styles.pageHead}><View><Text style={styles.pageEyebrow}>FICHA TÉCNICA · {data.dossier.developer || data.brand.name.toUpperCase()}</Text><Text style={styles.pageTitle}>Arquitectura y espacios</Text><Text style={styles.locationLine}>{data.property.location}{data.dossier.travelTime ? ` · ${data.dossier.travelTime}` : ""}</Text></View><Text style={styles.pageBrand}>{data.brand.mark}</Text></View>
       <Text style={styles.summary}>{projectDescription}</Text>
       <View style={styles.keyFacts}>
         {[["ÁREA", `${data.property.area.toLocaleString("es-CO")} m²${data.property.id === "condominio-bambu-carmen-de-apicala" || data.property.slug.includes("bambu") ? " + terraza" : ""}`], ["HABITACIONES", String(data.property.bedrooms)], ["BAÑOS", String(data.property.bathrooms)], ["GARAJES", String(data.property.garages) ]].map(([label,value])=><View key={label} style={styles.keyFact}><Text style={styles.keyLabel}>{label}</Text><Text style={styles.keyValue}>{value}</Text></View>)}

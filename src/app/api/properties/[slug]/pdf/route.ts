@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import type { Property } from "@/data/properties";
 import { propertyFromDatabase, type PropertyDatabaseRow } from "@/lib/supabase/properties";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { loadOrganizationBrand } from "@/lib/tenancy/brand";
+import { hostFromRequest, resolvePublicOrganization } from "@/lib/tenancy/server";
 import InvestmentDossierDocument, { type InvestmentDossierData } from "@/lib/pdf/InvestmentDossierDocument";
 
 export const runtime = "nodejs";
@@ -32,9 +34,8 @@ function monthlyPayment(principal: number, annualRate: number, years: number) {
   return monthlyRate === 0 ? principal / months : principal * monthlyRate / (1 - Math.pow(1 + monthlyRate, -months));
 }
 
-async function findProperty(slug: string): Promise<Property | null> {
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.from("properties").select("*").eq("slug", slug).eq("is_published", true).maybeSingle();
+async function findProperty(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, slug: string, organizationId: string): Promise<Property | null> {
+  const { data, error } = await supabase.from("properties").select("*").eq("slug", slug).eq("organization_id", organizationId).eq("is_published", true).maybeSingle();
   if (error) {
     console.error("No se pudo consultar la ficha publicada para el dossier.", error.message);
     throw new Error("No fue posible consultar la ficha oficial del proyecto. Inténtalo de nuevo.");
@@ -65,8 +66,14 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
       return NextResponse.json({ error: "El valor del arriendo estimado no es válido." }, { status: 400 });
     }
 
-    const property = await findProperty(slug);
+    const supabase = await createSupabaseServerClient();
+    const organization = await resolvePublicOrganization(supabase, hostFromRequest(request));
+    if (!organization) return NextResponse.json({ error: "Este sitio no está disponible." }, { status: 404 });
+    const property = await findProperty(supabase, slug, organization.id);
     if (!property) return NextResponse.json({ error: "No encontramos un proyecto publicado para generar el dossier." }, { status: 404 });
+    const { data: allowed } = await supabase.rpc("consume_usage", { p_organization_id: organization.id, p_metric: "reports" });
+    if (allowed !== true) return NextResponse.json({ error: "Los dossiers de este sitio no están disponibles en este momento. Escríbele al asesor por WhatsApp." }, { status: 429 });
+    const brand = await loadOrganizationBrand(supabase, organization.id);
     if (property.price <= 0 || simulation.cuotaInicial > property.price) return NextResponse.json({ error: "La cuota inicial debe ser menor o igual al valor del inmueble." }, { status: 400 });
 
     const financedCapital = Math.max(0, property.price - simulation.cuotaInicial);
@@ -76,12 +83,13 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     const data: InvestmentDossierData = {
       generatedAt: new Intl.DateTimeFormat("es-CO", { dateStyle: "long", timeZone: "America/Bogota" }).format(new Date()),
       client: { name, whatsapp: phoneDigits },
-      advisor: { name: "David Basto", role: "Ing. Civil · Asesor inmobiliario", phone: "573125372457" },
+      advisor: { name: brand.advisor.name, role: brand.advisor.role, phone: brand.advisor.whatsapp },
+      brand: { name: brand.name, subtitle: brand.subtitle, mark: brand.mark },
       property: {
         id: property.id,
         slug: property.slug,
         title: property.name,
-        code: property.code || `DBRE-${(property.databaseId || 0).toString().padStart(5, "0")}`,
+        code: property.code || `${brand.mark}-${(property.databaseId || 0).toString().padStart(5, "0")}`,
         type: property.type,
         operation: property.status,
         location: property.location,

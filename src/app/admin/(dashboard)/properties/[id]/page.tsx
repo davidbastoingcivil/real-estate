@@ -1,18 +1,18 @@
 import { notFound } from "next/navigation";
 import PropertyForm, { type PropertyFormData } from "@/components/admin/PropertyForm";
 import BogotaCadastralImport from "@/components/admin/BogotaCadastralImport";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireAdminPage } from "@/lib/tenancy/server";
 
 export default async function EditPropertyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: rawId } = await params;
   const id = Number(rawId);
   if (!Number.isSafeInteger(id) || id < 1) notFound();
-  const supabase = await createSupabaseServerClient();
+  const { supabase, organization } = await requireAdminPage();
   const [{ data, error }, { data: propertyTypes }] = await Promise.all([
     // Select the available row shape so the editor remains reachable while a
     // database migration is pending. Optional fields default below.
     supabase.from("properties").select("*")
-      .eq("id", id).maybeSingle(),
+      .eq("id", id).eq("organization_id", organization.organization_id).maybeSingle(),
     supabase.from("property_types").select("id,label").order("sort_order"),
   ]);
   if (error) return <section className="admin-error" role="alert"><h1>No se pudo cargar este inmueble</h1><p>El panel encontró un problema al consultar Supabase. Revisa que este entorno tenga aplicadas las migraciones y las variables de conexión.</p><small>{error.message}</small></section>;
@@ -57,7 +57,7 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
     featured: Boolean(data.featured),
   };
   return <>
-    <PropertyForm initialData={initialData} propertyTypes={propertyTypes || []}/>
+    <PropertyForm initialData={initialData} propertyTypes={propertyTypes || []} organizationId={organization.organization_id}/>
     {(!data.municipality_code || data.municipality_code === "11001") && <BogotaCadastralImport propertyId={id}/>}
   </>;
 }

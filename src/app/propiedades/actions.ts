@@ -1,6 +1,8 @@
 "use server";
 
+import { headers } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { resolvePublicOrganization } from "@/lib/tenancy/server";
 
 export type LeadResult = { success: true } | { success: false; error: string };
 
@@ -17,7 +19,13 @@ export async function createLead(input: { name: string; phone_number: string; in
     if (!["property_inquiry", "sell_property", "rent_property"].includes(leadType)) throw new Error("El tipo de solicitud no es válido.");
     const details = (input.details || "").trim().slice(0, 2000);
     const supabase = await createSupabaseServerClient();
+    // The lead belongs to the organization whose site the visitor is on.
+    const requestHeaders = await headers();
+    const host = (requestHeaders.get("x-forwarded-host") || requestHeaders.get("host") || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
+    const organization = await resolvePublicOrganization(supabase, host);
+    if (!organization || !["active", "past_due"].includes(organization.billing_status)) throw new Error("Este sitio no está recibiendo solicitudes en este momento.");
     const { error } = await supabase.from("leads").insert({
+      organization_id: organization.id,
       name,
       phone_number: phone,
       interested_property_id: Number.isSafeInteger(input.interested_property_id) ? input.interested_property_id : null,
