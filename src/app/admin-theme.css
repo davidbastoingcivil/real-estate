@@ -424,3 +424,21 @@
 .site-unavailable { min-height: 70dvh; display: grid; place-content: center; text-align: center; gap: 10px; padding: 40px 20px; }
 .site-unavailable h1 { font-family: var(--t-heading); font-size: clamp(28px, 4vw, 42px); }
 .site-unavailable p { color: var(--t-muted); max-width: 520px; }
+
+/* ---------- Solicitudes (leads) ---------- */
+.leads-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.leads-filters a { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--t-line); background: var(--t-surface); color: var(--t-text); font-size: 13px; font-weight: 600; }
+.leads-filters a.active { background: var(--t-green); border-color: var(--t-green); color: var(--t-on-primary); }
+.leads-empty { justify-items: center; text-align: center; color: var(--t-muted); }
+.leads-empty b { color: var(--t-ink); }
+.leads-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.lead-item { padding: 18px 20px !important; display: grid; gap: 6px; }
+.lead-item p { margin: 0; font-size: 13px; color: var(--t-text); }
+.lead-item a:not(.button) { color: var(--t-green); text-decoration: underline; }
+.lead-item-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.lead-item-head b { display: block; font-size: 16px; color: var(--t-ink); }
+.lead-item-head small { color: var(--t-muted); font-size: 12px; }
+.lead-item-actions { display: flex; gap: 8px; align-items: center; }
+.lead-item-actions .button { min-height: 38px; padding: 0 14px; font-size: 13px; }
+.lead-item-phone { font-variant-numeric: tabular-nums; font-weight: 600; }
+.lead-item-details { background: var(--t-soft); border-radius: 12px; padding: 10px 12px; }

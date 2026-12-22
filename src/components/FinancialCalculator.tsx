@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Calculator, Download, LoaderCircle, TrendingUp, X } from "lucide-react";
 import MoneyInput from "@/components/MoneyInput";
+import { createLead } from "@/app/propiedades/actions";
 
 const MIN_YEARS = 5;
 const MAX_YEARS = 30;
@@ -21,6 +22,7 @@ export default function FinancialCalculator({ precioTotal, propertyId, propertyS
   const [clientName, setClientName] = useState("");
   const [clientWhatsApp, setClientWhatsApp] = useState("");
   const [consentAccepted, setConsentAccepted] = useState(false);
+  const [contactMe, setContactMe] = useState(false); // opt-in: a pre-checked box is not valid consent
   const [dossierBusy, setDossierBusy] = useState(false);
   const [dossierMessage, setDossierMessage] = useState("");
   const calculations = useMemo(() => {
@@ -74,7 +76,20 @@ export default function FinancialCalculator({ precioTotal, propertyId, propertyS
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setDossierMessage("Tu dossier personalizado se descargó.");
+      let contactNote = "";
+      if (contactMe) {
+        // Separate, explicit authorization: only then the request reaches the agency's inbox.
+        const lead = await createLead({
+          name: clientName,
+          phone_number: clientWhatsApp,
+          interested_property_id: propertyId,
+          lead_type: "property_inquiry",
+          consent_accepted: true,
+          details: `Descargó el informe técnico y financiero. Escenario: cuota inicial ${downPaymentPercent}% (${cop(calculations.initialPayment)}), plazo ${years} años, tasa ${effectiveAnnualRate.toFixed(2)}% E.A., cuota estimada ${cop(calculations.monthlyPayment)}${investment ? `, arriendo estimado ${cop(monthlyRent)}` : ""}.`,
+        });
+        contactNote = lead.success ? " Un asesor te escribirá por WhatsApp." : "";
+      }
+      setDossierMessage(`Tu dossier personalizado se descargó.${contactNote}`);
     } catch (error) {
       setDossierMessage(error instanceof Error ? error.message : "No pudimos crear el PDF. Inténtalo otra vez.");
     } finally {
@@ -105,6 +120,6 @@ export default function FinancialCalculator({ precioTotal, propertyId, propertyS
     <button className={`financial-investment-toggle ${investment ? "active" : ""}`} type="button" role="switch" aria-checked={investment} onClick={() => setInvestment(value => !value)}><TrendingUp size={17}/> Analizar como inversión <span>{investment ? "Sí" : "No"}</span></button>
     {investment && <div className="financial-investment-panel"><label>Arriendo mensual estimado (COP)<MoneyInput value={monthlyRent} onValueChange={value => setMonthlyRent(value ?? 0)} placeholder="Ej. 1.750.000"/></label><div className="financial-metrics"><div><span>Rentabilidad bruta anual</span><b>{calculations.grossYield.toFixed(2)}%</b></div><div><span>Flujo mensual estimado</span><b className={calculations.cashFlow < 0 ? "negative" : "positive"}>{cop(calculations.cashFlow)}</b></div></div><small>El flujo resta la cuota de crédito al arriendo estimado; no incluye administración, impuestos, vacancia ni mantenimiento.</small></div>}
     <button type="button" className="financial-dossier-button" onClick={() => { setShowDossier(true); setDossierMessage(""); }}><Download size={16}/> Generar informe técnico y financiero (PDF)</button>
-    {showDossier && <div className="dossier-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!dossierBusy)setShowDossier(false);}}><section className="dossier-modal" role="dialog" aria-modal="true" aria-labelledby="dossier-modal-title"><button className="dossier-modal-close" type="button" onClick={()=>setShowDossier(false)} aria-label="Cerrar" disabled={dossierBusy}><X size={18}/></button><div className="eyebrow"><span/> INFORME DE {propertyName.toUpperCase()}</div><h3 id="dossier-modal-title">¿A nombre de quién preparamos el informe?</h3><p>Consulta datos del inmueble y añade el escenario financiero actual. Los datos de contacto solo se usan para personalizar el PDF.</p><form onSubmit={downloadDossier}><label>Nombre completo<input autoComplete="name" required minLength={2} maxLength={100} value={clientName} onChange={event=>setClientName(event.target.value)} placeholder="Tu nombre"/></label><label>WhatsApp<input autoComplete="tel" type="tel" required minLength={7} maxLength={24} value={clientWhatsApp} onChange={event=>setClientWhatsApp(event.target.value)} placeholder="+57 300 000 0000"/></label><label className="dossier-consent"><input type="checkbox" checked={consentAccepted} onChange={event=>setConsentAccepted(event.target.checked)} required/><span>Acepto usar estos datos para personalizar y descargar este informe. No se guardan ni se usan para enviar mensajes.</span></label><button className="financial-dossier-button" type="submit" disabled={dossierBusy||!consentAccepted}>{dossierBusy?<LoaderCircle className="spin" size={16}/>:<Download size={16}/>} {dossierBusy?"Preparando PDF…":"Preparar y descargar informe"}</button>{dossierMessage&&<p className="dossier-feedback" role="status">{dossierMessage}</p>}</form></section></div>}
+    {showDossier && <div className="dossier-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!dossierBusy)setShowDossier(false);}}><section className="dossier-modal" role="dialog" aria-modal="true" aria-labelledby="dossier-modal-title"><button className="dossier-modal-close" type="button" onClick={()=>setShowDossier(false)} aria-label="Cerrar" disabled={dossierBusy}><X size={18}/></button><div className="eyebrow"><span/> INFORME DE {propertyName.toUpperCase()}</div><h3 id="dossier-modal-title">¿A nombre de quién preparamos el informe?</h3><p>Consulta datos del inmueble y añade el escenario financiero actual. Los datos de contacto solo se usan para personalizar el PDF.</p><form onSubmit={downloadDossier}><label>Nombre completo<input autoComplete="name" required minLength={2} maxLength={100} value={clientName} onChange={event=>setClientName(event.target.value)} placeholder="Tu nombre"/></label><label>WhatsApp<input autoComplete="tel" type="tel" required minLength={7} maxLength={24} value={clientWhatsApp} onChange={event=>setClientWhatsApp(event.target.value)} placeholder="+57 300 000 0000"/></label><label className="dossier-consent"><input type="checkbox" checked={consentAccepted} onChange={event=>setConsentAccepted(event.target.checked)} required/><span>Acepto usar estos datos para personalizar y descargar este informe. No se guardan ni se usan para enviar mensajes.</span></label><label className="dossier-consent"><input type="checkbox" checked={contactMe} onChange={event=>setContactMe(event.target.checked)}/><span>Quiero que un asesor me contacte por WhatsApp sobre este inmueble (opcional). Solo en ese caso guardamos mi nombre, mi número y el escenario simulado.</span></label><button className="financial-dossier-button" type="submit" disabled={dossierBusy||!consentAccepted}>{dossierBusy?<LoaderCircle className="spin" size={16}/>:<Download size={16}/>} {dossierBusy?"Preparando PDF…":"Preparar y descargar informe"}</button>{dossierMessage&&<p className="dossier-feedback" role="status">{dossierMessage}</p>}</form></section></div>}
   </section>;
 }

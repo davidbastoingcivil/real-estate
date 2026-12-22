@@ -3,11 +3,14 @@
 import { useState, type FormEvent } from "react";
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
 import { createLead } from "@/app/propiedades/actions";
+import { usePropertyApp } from "@/components/AppProvider";
 
 export default function LeadForm({ propertyId }: { propertyId?: number }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
+  const { settings } = usePropertyApp();
+  const advisor = settings.contactName.trim().replace(/\s+/g, " ") || "Un asesor";
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -23,7 +26,7 @@ export default function LeadForm({ propertyId }: { propertyId?: number }) {
       });
       if (result.success) {
         form.reset();
-        setSuccess(true); setMessage("Gracias. David se pondrá en contacto contigo.");
+        setSuccess(true); setMessage(`Gracias. ${advisor} se pondrá en contacto contigo.`);
       } else setMessage(result.error);
     } catch {
       setMessage("No pudimos enviar tu solicitud. Inténtalo de nuevo.");

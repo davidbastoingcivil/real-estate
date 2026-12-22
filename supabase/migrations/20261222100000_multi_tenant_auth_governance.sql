@@ -1044,3 +1044,8 @@ grant execute on function public.billing_daily_maintenance() to service_role;
 
 -- Policies call can_write_storage_object, so it lives in public with an explicit grant.
 grant execute on function public.can_write_storage_object(text) to authenticated;
+
+-- leads uses column-level INSERT grants; the public site sends the organization explicitly.
+grant insert (organization_id) on public.leads to anon, authenticated;
+-- The "Owners and admins delete leads" policy needs the matching privilege.
+grant delete on public.leads to authenticated;

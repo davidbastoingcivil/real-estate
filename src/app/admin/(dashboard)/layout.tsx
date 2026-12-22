@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Home, LayoutDashboard, Plus, ShieldCheck, Users } from "lucide-react";
+import { Home, Inbox, LayoutDashboard, Plus, ShieldCheck, Users } from "lucide-react";
 import { requireAdminPage } from "@/lib/tenancy/server";
 import { billingStatusLabel, roleLabel } from "@/lib/tenancy/types";
 import OrganizationSwitcher from "@/components/admin/OrganizationSwitcher";
@@ -21,6 +21,7 @@ export default async function AdminDashboardLayout({ children }: Readonly<{ chil
       <div className="admin-side-label">PANEL DE CONTROL</div>
       <Link href="/admin" className="admin-cms-nav"><LayoutDashboard size={17}/> Panel principal</Link>
       <Link href="/admin/properties/new" className="admin-cms-nav"><Plus size={17}/> Nuevo inmueble</Link>
+      <Link href="/admin/leads" className="admin-cms-nav"><Inbox size={17}/> Solicitudes</Link>
       {canManage && <Link href="/admin/customize" className="admin-cms-nav"><Home size={17}/> Diseño del sitio</Link>}
       {canManage && <Link href="/admin/team" className="admin-cms-nav"><Users size={17}/> Equipo y plan</Link>}
       {isPlatformAdmin && <Link href="/admin/super" className="admin-cms-nav"><ShieldCheck size={17}/> Panel maestro</Link>}
@@ -33,7 +34,8 @@ export default async function AdminDashboardLayout({ children }: Readonly<{ chil
       <nav className="admin-cms-mobile-nav" aria-label="Administración">
         <Link href="/admin"><LayoutDashboard size={18}/><span>Panel</span></Link>
         <Link href="/admin/properties/new"><Plus size={18}/><span>Nuevo</span></Link>
-        <Link href="/admin/customize"><Home size={18}/><span>Diseño</span></Link>
+        <Link href="/admin/leads"><Inbox size={18}/><span>Solicitudes</span></Link>
+        {canManage ? <Link href="/admin/team"><Users size={18}/><span>Equipo</span></Link> : null}
         <AdminSignOut compact />
       </nav>
     </div>

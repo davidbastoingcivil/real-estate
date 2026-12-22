@@ -82,6 +82,9 @@ begin
   if n <> 1 then raise exception 'FAIL: anon cannot read a published property of an active organization'; end if;
   select count(*) into n from public.properties where id = prop_a;
   if n <> 0 then raise exception 'FAIL: anon can read an unpublished property'; end if;
+  -- A visitor can leave a lead exactly as the public site sends it (organization included).
+  insert into public.leads (organization_id, name, phone_number, interested_property_id, lead_type, details, consent_accepted, consent_version)
+  values (org_b, 'Visitante', '+573001234567', prop_b, 'property_inquiry', '', true, '2026-11-06');
   begin
     select count(*) into n from public.leads;
     if n <> 0 then raise exception 'FAIL: anon can read leads'; end if;
@@ -106,7 +109,7 @@ begin
   select count(*) into n from public.properties where id = prop_b;
   if n <> 0 then raise exception 'FAIL: suspended organization still public'; end if;
   begin
-    insert into public.leads (name, phone_number, interested_property_id, lead_type, consent_accepted, details) values ('Visitante', '3001234567', prop_b, 'property_inquiry', true, '');
+    insert into public.leads (organization_id, name, phone_number, interested_property_id, lead_type, consent_accepted, details) values (org_b, 'Visitante', '3001234567', prop_b, 'property_inquiry', true, '');
     raise exception 'FAIL: leads accepted for a suspended organization';
   exception when insufficient_privilege then null; end;
   execute 'reset role';

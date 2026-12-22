@@ -3,12 +3,15 @@
 import { useState, type FormEvent } from "react";
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
 import { createLead } from "@/app/propiedades/actions";
+import { usePropertyApp } from "@/components/AppProvider";
 
 type OwnerLeadType = "sell_property" | "rent_property";
 
 export default function OwnerLeadForm({ kind }: { kind: OwnerLeadType }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const { settings } = usePropertyApp();
+  const advisorName = settings.contactName.trim().replace(/\s+/g, " ") || "el asesor";
   const [success, setSuccess] = useState(false);
   const isSale = kind === "sell_property";
 
@@ -38,7 +41,7 @@ export default function OwnerLeadForm({ kind }: { kind: OwnerLeadType }) {
       if (!result.success) throw new Error(result.error);
       form.reset();
       setSuccess(true);
-      setMessage("Recibimos tu solicitud. David te contactará para conversar sobre el inmueble.");
+      setMessage(`Recibimos tu solicitud. ${advisorName} te contactará para conversar sobre el inmueble.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No pudimos enviar la solicitud. Inténtalo de nuevo.");
     } finally {
@@ -55,7 +58,7 @@ export default function OwnerLeadForm({ kind }: { kind: OwnerLeadType }) {
     <label>{isSale ? "Valor esperado" : "Canon mensual esperado"}<input name="price" type="number" min="0" max="100000000000" step="1" placeholder="COP"/></label>
     <label>Detalles adicionales<textarea name="details" rows={4} maxLength={1200} placeholder="Área, habitaciones, disponibilidad u otra información útil"/></label>
     <label className="lead-honeypot" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>
-    <label className="lead-consent"><input name="consent" type="checkbox" required/><span>Autorizo el uso de estos datos para gestionar esta solicitud y que David Basto me contacte sobre el inmueble.</span></label>
+    <label className="lead-consent"><input name="consent" type="checkbox" required/><span>Autorizo el uso de estos datos para gestionar esta solicitud y que {advisorName} me contacte sobre el inmueble.</span></label>
     <button className="button button-dark" type="submit" disabled={busy}>{busy ? <LoaderCircle size={16} className="spin"/> : <ArrowUpRight size={16}/>} {busy ? "Enviando…" : isSale ? "Solicitar asesoría de venta" : "Solicitar asesoría de arriendo"}</button>
     {message && <p className={success ? "lead-feedback success" : "lead-feedback error"} role={success ? "status" : "alert"}>{message}</p>}
   </form>;

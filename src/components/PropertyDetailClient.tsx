@@ -19,7 +19,7 @@ export default function PropertyDetailClient({ slug }: { slug: string }) {
   if (!contentLoaded) return <main className="detail-page"><div className="detail-wrap"><p className="admin-status">Cargando ficha del inmueble…</p></div></main>;
   if (!p) return <main className="detail-page"><div className="detail-wrap"><Link href="/buscar" className="back-link"><ArrowLeft size={16}/> Volver a propiedades</Link><div className="empty-state"><b>Esta propiedad ya no está publicada</b><Link href="/buscar">Ver otras propiedades</Link></div></div></main>;
   const gallery = p.gallery?.length ? p.gallery : p.image ? [p.image] : [];
-  const message = encodeURIComponent(`Hola ${settings.contactName}, quiero más información sobre ${p.name}.`);
+  const message = encodeURIComponent(`Hola ${settings.contactName.trim()}, quiero más información sobre ${p.name}.`);
   const phone=settings.whatsappPhone.replace(/\D/g,"");
   async function copyShareCode() {
     const shareText = `${p!.code || p!.id} · ${p!.name} · ${window.location.href}`;

@@ -9,7 +9,9 @@
 @keyframes page-in { from { opacity: 0; transform: translateY(18px); } }
 
 /* Onda de tinta. */
-.ink-host { position: relative; }
+/* Only added to elements that were position: static, whose offsets had no effect; reset them so the
+   switch to relative (needed to contain the ripple) never moves the element under the pointer. */
+.ink-host { position: relative; inset: auto !important; }
 .ink-ripple {
   position: absolute; border-radius: 50%; pointer-events: none; z-index: 0;
   background: currentColor; opacity: .22; transform: scale(0);
