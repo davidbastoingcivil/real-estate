@@ -13,7 +13,7 @@ type OsmElement = {
 type PoiCategory = "commerce" | "transport" | "education" | "health" | "recreation" | "services" | "infrastructure";
 
 export const osmUserAgent = () =>
-  `DavidBastoRealEstate/1.0 (${process.env.OSM_CONTACT_EMAIL?.trim() ? `contact: ${process.env.OSM_CONTACT_EMAIL.trim()}` : "real-estate catalogue"})`;
+  `PrediatoRealEstate/1.0 (${process.env.OSM_CONTACT_EMAIL?.trim() ? `contact: ${process.env.OSM_CONTACT_EMAIL.trim()}` : "real-estate catalogue"})`;
 
 export function categoryFor(tags: Record<string, string>): { category: PoiCategory; subcategory: string } | null {
   const amenity = tags.amenity || "";

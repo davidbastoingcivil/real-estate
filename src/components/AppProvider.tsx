@@ -11,9 +11,9 @@ export type BrandSettings = {
   phone: string; whatsappPhone: string; colors: { forest: string; gold: string; ink: string; paper: string };
 };
 export const defaultBrandSettings: BrandSettings = {
-  brandName: "David Basto", brandSubtitle: "Real Estate", brandMark: "DB",
-  heroTitle: "El lugar donde", heroAccent: "todo comienza.", heroDescription: "Hogares con sentido. Inversiones con futuro.\nEncuentra tu próximo capítulo.", heroImage: "", advisorImage: "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=1100&q=85", siteDescription: "Encuentra tu próximo hogar o inversión inmobiliaria en Colombia con la asesoría de David Basto.",
-  contactName: "David Basto", contactRole: "Ing. Civil · Asesor inmobiliario", phone: "+57 312 537 2457", whatsappPhone: "573125372457",
+  brandName: "Prediato", brandSubtitle: "Real Estate", brandMark: "P",
+  heroTitle: "El lugar donde", heroAccent: "todo comienza.", heroDescription: "Hogares con sentido. Inversiones con futuro.\nEncuentra tu próximo capítulo.", heroImage: "", advisorImage: "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=1100&q=85", siteDescription: "Inmuebles en Colombia con informe técnico y financiero: catastro, entorno, norma urbana y cuota en un solo lugar.",
+  contactName: "Equipo Prediato", contactRole: "Asesoría inmobiliaria", phone: "+57 312 537 2457", whatsappPhone: "573125372457",
   colors: { forest: "#10251b", gold: "#b99a5d", ink: "#171a17", paper: "#f8f7f3" },
 };
 export type SearchFilters = { query: string; codeQuery: string; category: string; type: string; minPrice: number; maxPrice: number; bedrooms: number; bathrooms: number; minArea: number; maxArea: number; sortBy: "recommended" | "price-asc" | "price-desc" | "area-desc" };

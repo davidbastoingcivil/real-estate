@@ -272,7 +272,7 @@ const metersPerPixel = (lat: number, zoom: number) => 156_543.03392 * Math.cos(l
 
 async function fetchTile(url: string) {
   const response = await fetch(url, {
-    headers: { "User-Agent": "DavidBastoRealEstate/1.0 (property report map)", Accept: "image/png,image/jpeg,image/*" },
+    headers: { "User-Agent": "PrediatoRealEstate/1.0 (property report map)", Accept: "image/png,image/jpeg,image/*" },
     signal: AbortSignal.timeout(8_000),
     cache: "no-store",
   });

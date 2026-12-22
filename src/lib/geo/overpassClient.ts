@@ -118,7 +118,7 @@ async function requestPOIs(lat: number, lng: number, radiusMeters: number): Prom
       headers: {
         "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
         Accept: "application/json",
-        "User-Agent": `DavidBastoRealEstate/1.0${contact ? ` (contact: ${contact})` : ""}`,
+        "User-Agent": `PrediatoRealEstate/1.0${contact ? ` (contact: ${contact})` : ""}`,
       },
       body: `data=${encodeURIComponent(overpassQuery(lat, lng, radiusMeters))}`,
       cache: "no-store",

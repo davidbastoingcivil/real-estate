@@ -6,7 +6,7 @@ Versión corregida de la especificación «Auth por Correo + Multi-Tenant con Go
 
 | Tabla | Para qué |
 |---|---|
-| `organizations` | Una inmobiliaria: nombre, `slug` (subdominio), dominio propio, plan, estado de cobro, fechas de prueba/periodo, borrado programado. Una sola es `is_default` (David Basto Real Estate) y está protegida. |
+| `organizations` | Una inmobiliaria: nombre, `slug` (subdominio), dominio propio, plan, estado de cobro, fechas de prueba/periodo, borrado programado. Una sola es `is_default` (Prediato) y está protegida. |
 | `organization_members` | Usuario ↔ organización con rol `owner`, `admin` o `advisor` y bloqueo individual. |
 | `organization_invitations` | Invitaciones de 7 días por correo; se comparten como enlace (no requiere servidor de correo). |
 | `plans` | `trial` (14 días), `starter`, `professional`, `enterprise` con límites de inmuebles, usuarios, informes PDF/mes y consultas IGAC/DANE/mes. |

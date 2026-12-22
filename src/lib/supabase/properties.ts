@@ -47,7 +47,7 @@ export function propertyFromDatabase(row: PropertyDatabaseRow): Property {
   return {
     id: row.slug,
     databaseId: row.id,
-    code: row.property_code || `DBRE-${String(row.id).padStart(5, "0")}`,
+    code: row.property_code || `PRD-${String(row.id).padStart(5, "0")}`,
     slug: row.slug,
     name: row.title,
     location: row.location,

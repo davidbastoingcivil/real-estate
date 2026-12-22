@@ -1,4 +1,4 @@
-# David Basto Real Estate
+# Prediato
 
 Sitio inmobiliario creado con Next.js App Router, TypeScript, Tailwind CSS 4, Leaflet y React Leaflet.
 

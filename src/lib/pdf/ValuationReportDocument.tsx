@@ -479,7 +479,7 @@ function ClosingCallPage({ data }: { data: CadastralReportData }) {
   const firstName = data.client?.name.split(" ")[0];
   const phone = data.advisor.whatsapp;
   const pretty = phone.length === 12 && phone.startsWith("57") ? `+57 ${phone.slice(2, 5)} ${phone.slice(5, 8)} ${phone.slice(8)}` : `+${phone}`;
-  const message = encodeURIComponent(`Hola ${data.advisor.name.split(" ")[0]}, recibí el informe ${data.metadata.reportId} de "${data.subjectProperty.title}" y quiero agendar una visita.`);
+  const message = encodeURIComponent(`Hola ${data.advisor.name.trim()}, recibí el informe ${data.metadata.reportId} de "${data.subjectProperty.title}" y quiero agendar una visita.`);
   return <Page size="A4" style={closing.page}>
     <Text style={closing.kicker}>SIGUIENTE PASO</Text>
     <Text style={closing.title}>{firstName ? `${firstName}, conozcamos` : "Conozcamos"} este inmueble en persona.</Text>

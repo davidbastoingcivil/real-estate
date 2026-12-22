@@ -21,7 +21,7 @@ export default function DownloadPdfButton({ propertyId, valuationId }: { propert
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "Informe-Predial-David-Basto.pdf";
+      link.download = "Informe-Predial-Prediato.pdf";
       document.body.append(link);
       link.click();
       link.remove();

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, FileCheck2, Handshake, House, Scale, SearchCheck } from "lucide-react";
 
-export const metadata = { title: "Servicios inmobiliarios | David Basto Real Estate", description: "Acompañamiento inmobiliario para comprar, vender y arrendar en Colombia." };
+export const metadata = { title: "Servicios inmobiliarios | Prediato", description: "Acompañamiento inmobiliario para comprar, vender y arrendar en Colombia." };
 
 const services = [
   { icon: SearchCheck, title: "Búsqueda y compra", body: "Definimos criterios, revisamos las características de cada opción y organizamos las preguntas y pasos antes de avanzar." },
@@ -14,7 +14,7 @@ const services = [
 const questions = [
   ["¿Qué información necesito para consultar un inmueble?", "Cuéntanos qué inmueble te interesa y comparte tu nombre y teléfono. Si es una solicitud sobre un inmueble propio, agrega ubicación, tipo y valor esperado."],
   ["¿La cuota del simulador es una oferta de crédito?", "No. Es una estimación basada en precio, cuota inicial, tasa y plazo elegidos. La entidad financiera define sus condiciones y costos."],
-  ["¿Puedo ofrecer un inmueble para venta o arriendo?", "Sí. Usa el formulario de venta o arriendo para compartir los datos iniciales. David confirmará contigo el alcance y los siguientes pasos."],
+  ["¿Puedo ofrecer un inmueble para venta o arriendo?", "Sí. Usa el formulario de venta o arriendo para compartir los datos iniciales. Un asesor confirmará contigo el alcance y los siguientes pasos."],
   ["¿Trabajas solo en Bogotá?", "El catálogo puede incluir inmuebles en varias ciudades y municipios de Colombia. La disponibilidad cambia por propiedad; confirma la ubicación con el asesor."],
 ];
 
