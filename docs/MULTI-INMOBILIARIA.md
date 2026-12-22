@@ -48,16 +48,24 @@ El sitio público identifica la inmobiliaria por el host: dominio propio exacto 
 
 ## 4. Cobro
 
-1. Crear el enlace de pago o widget de Wompi con referencia `ORG-<organization_id>-<lo-que-sea>`.
+1. «Equipo y plan» (dueño o administrador) muestra los planes con precio y un botón que abre el Web Checkout de Wompi
+   (tarjeta, PSE, Nequi, Bancolombia) con referencia `ORG-<organization_id>-<plan>-<nonce>` y firma de integridad.
+   La pantalla de cuenta suspendida por falta de pago ofrece el mismo botón para reactivar.
 2. En Wompi, URL de eventos: `https://<dominio>/api/billing/wompi`.
-3. `APPROVED` renueva un mes; `DECLINED`/`ERROR`/`VOIDED` pasa a `past_due`.
+3. `APPROVED` activa el plan de la referencia por un mes **solo si el monto cubre su precio**; los días que quedaban
+   (prueba o periodo pagado) se conservan. El mismo evento repetido no suma dos veces.
+4. Un pago rechazado solo se registra: el acceso sigue hasta que vence el periodo y la tarea diaria hace el resto.
+5. Un pago no levanta una suspensión manual del panel maestro: queda en `billing_events` con resultado `needs_review`.
+6. Sin `WOMPI_PUBLIC_KEY`/`WOMPI_INTEGRITY_SECRET` los botones muestran «Pago en línea próximamente».
 
 ## 5. Variables de entorno nuevas (Vercel, solo servidor)
 
 | Variable | Uso |
 |---|---|
 | `SUPABASE_SERVICE_ROLE_KEY` | Webhook y tarea diaria. Sin ella esas rutas responden 503 y todo lo demás funciona. |
-| `WOMPI_EVENTS_SECRET` | Verificación de la firma de Wompi. |
+| `WOMPI_PUBLIC_KEY` | Llave pública (`pub_test_…` en pruebas, `pub_prod_…` en producción). |
+| `WOMPI_INTEGRITY_SECRET` | Firma de integridad del checkout. |
+| `WOMPI_EVENTS_SECRET` | Verificación de la firma de los eventos de Wompi. |
 | `CRON_SECRET` | Protege `/api/cron/billing`. |
 
 Para subdominios por inmobiliaria se necesita un dominio propio con comodín (`*.tudominio.com`) en Vercel; con `*.vercel.app` solo funciona el sitio principal.

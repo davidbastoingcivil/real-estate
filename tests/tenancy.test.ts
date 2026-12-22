@@ -59,3 +59,27 @@ describe("tenancy helpers", () => {
     expect(brandFromSettings(null).name).toBe("Inmobiliaria");
   });
 });
+
+describe("Wompi checkout", () => {
+  it("round-trips organization and plan through the reference", async () => {
+    const { buildReference, parseReference } = await import("@/lib/billing/wompi");
+    const reference = buildReference(ORG, "starter", "abc123");
+    expect(reference).toBe(`ORG-${ORG}-starter-abc123`);
+    expect(parseReference(reference)).toEqual({ organizationId: ORG, planCode: "starter" });
+    expect(parseReference(`ORG-${ORG}-202612`)).toEqual({ organizationId: ORG, planCode: null });
+    expect(parseReference(`ORG-${ORG}`)).toEqual({ organizationId: ORG, planCode: null });
+    expect(parseReference("PAGO-123")).toBeNull();
+  });
+
+  it("signs the checkout with the documented integrity formula", async () => {
+    const { checkoutUrl, integritySignature } = await import("@/lib/billing/wompi");
+    // Example from Wompi's docs: reference + amount in cents + currency + integrity secret.
+    expect(integritySignature("sk8-438k4-xmxm392-sn2m", 2490000, "COP", "prod_integrity_Z5mMke9x0k8gpErbDqwrJXMqsI6SFli6"))
+      .toBe(createHash("sha256").update("sk8-438k4-xmxm392-sn2m2490000COPprod_integrity_Z5mMke9x0k8gpErbDqwrJXMqsI6SFli6").digest("hex"));
+    const url = new URL(checkoutUrl({ publicKey: "pub_test_x", integritySecret: "s" }, { reference: "R", amountCop: 149000, redirectUrl: "https://a.co/admin/team" }));
+    expect(url.origin + url.pathname).toBe("https://checkout.wompi.co/p/");
+    expect(url.searchParams.get("amount-in-cents")).toBe("14900000");
+    expect(url.searchParams.get("currency")).toBe("COP");
+    expect(url.searchParams.get("signature:integrity")).toBe(integritySignature("R", 14900000, "COP", "s"));
+  });
+});

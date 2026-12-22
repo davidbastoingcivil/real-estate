@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { buildReference, checkoutConfig, checkoutUrl, isSandboxKey } from "@/lib/billing/wompi";
 import { requireAdminPage } from "@/lib/tenancy/server";
 import { billingStatusLabel, type BillingStatus } from "@/lib/tenancy/types";
 import TeamManager, { type TeamInvitation, type TeamMember } from "./TeamManager";
@@ -20,16 +22,32 @@ function Meter({ label, used, max }: { label: string; used: number; max: number 
 
 const date = (value: string | null) => value ? new Date(value).toLocaleDateString("es-CO", { dateStyle: "long", timeZone: "America/Bogota" }) : null;
 
-export default async function TeamPage() {
+type Plan = { code: string; name: string; price_cop: number; max_properties: number; max_members: number; monthly_reports: number; monthly_official_syncs: number };
+
+const cop = (value: number) => `$ ${value.toLocaleString("es-CO")}`;
+
+async function redirectUrl() {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}/admin/team?pago=wompi`;
+}
+
+export default async function TeamPage({ searchParams }: { searchParams: Promise<{ pago?: string; id?: string }> }) {
+  const { pago } = await searchParams;
   const { supabase, organization, user } = await requireAdminPage();
   const canManage = organization.role !== "advisor";
-  const [{ data: usageRows }, { data: members }, { data: invitations }] = await Promise.all([
+  const [{ data: usageRows }, { data: members }, { data: invitations }, { data: planRows }] = await Promise.all([
     supabase.rpc("organization_usage", { p_organization_id: organization.organization_id }),
     supabase.from("organization_members").select("user_id,email,role,is_blocked,created_at").eq("organization_id", organization.organization_id).order("created_at"),
     canManage
       ? supabase.from("organization_invitations").select("id,email,role,token,expires_at,accepted_at").eq("organization_id", organization.organization_id).is("accepted_at", null).order("created_at", { ascending: false })
       : Promise.resolve({ data: [] }),
+    supabase.from("plans").select("code,name,price_cop,max_properties,max_members,monthly_reports,monthly_official_syncs").gt("price_cop", 0).order("sort_order"),
   ]);
+  const checkout = canManage ? checkoutConfig() : null;
+  const returnUrl = checkout ? await redirectUrl() : "";
+  const plans = (planRows ?? []) as Plan[];
   const usage = (Array.isArray(usageRows) ? usageRows[0] : usageRows) as Usage | undefined;
 
   return <section className="team-page">
@@ -51,7 +69,29 @@ export default async function TeamPage() {
         <Meter label="Informes PDF este mes" used={usage.reports_used} max={usage.monthly_reports}/>
         <Meter label="Consultas IGAC/DANE este mes" used={usage.official_syncs_used} max={usage.monthly_official_syncs}/>
       </div>
-      <p className="plan-note">Para mejorar el plan o pagar la suscripción, escríbenos por WhatsApp. El cobro en línea se habilitará pronto.</p>
+      {pago === "wompi" && <div className="plan-payment-notice" role="status">Recibimos el resultado de tu pago. Si fue aprobado, el plan se activa en menos de un minuto: recarga esta página para verlo.</div>}
+      {canManage && plans.length > 0 && <div className="plan-options">
+        <h3>{organization.plan_code === "trial" ? "Elige tu plan" : "Renueva o cambia de plan"}</h3>
+        <div className="plan-options-grid">{plans.map(plan => {
+          const current = plan.code === organization.plan_code;
+          return <article key={plan.code} className={`plan-option${current ? " current" : ""}`}>
+            <div><b>{plan.name}</b><span>{cop(plan.price_cop)}<small> / mes</small></span></div>
+            <ul>
+              <li>{plan.max_properties.toLocaleString("es-CO")} inmuebles</li>
+              <li>{plan.max_members} usuarios</li>
+              <li>{plan.monthly_reports.toLocaleString("es-CO")} informes PDF al mes</li>
+              <li>{plan.monthly_official_syncs} consultas IGAC/DANE al mes</li>
+            </ul>
+            {checkout
+              ? <a className="button button-dark" href={checkoutUrl(checkout, { reference: buildReference(organization.organization_id, plan.code), amountCop: plan.price_cop, redirectUrl: returnUrl, customerEmail: user.email ?? undefined })}>
+                  {current && organization.plan_code !== "trial" ? "Pagar un mes más" : `Pagar ${plan.name}`}</a>
+              : <span className="plan-option-pending">Pago en línea próximamente</span>}
+          </article>;
+        })}</div>
+        <p className="plan-note">{checkout
+          ? <>Pago seguro con Wompi (Bancolombia): tarjeta, PSE, Nequi o Bancolombia. Cada pago suma un mes; los días que te queden se conservan.{isSandboxKey(checkout.publicKey) && <b> Modo de pruebas: no se cobra dinero real.</b>}</>
+          : "Mientras habilitamos el pago en línea, escríbenos por WhatsApp para activar tu plan."}</p>
+      </div>}
     </section>}
 
     <TeamManager

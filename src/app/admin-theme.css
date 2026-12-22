@@ -442,3 +442,18 @@
 .lead-item-actions .button { min-height: 38px; padding: 0 14px; font-size: 13px; }
 .lead-item-phone { font-variant-numeric: tabular-nums; font-weight: 600; }
 .lead-item-details { background: var(--t-soft); border-radius: 12px; padding: 10px 12px; }
+
+/* ---------- Planes y pago ---------- */
+.plan-options { margin-top: 22px; border-top: 1px solid var(--t-line); padding-top: 20px; display: grid; gap: 14px; }
+.plan-options h3 { margin: 0; font-size: 17px; color: var(--t-ink); }
+.plan-options-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.plan-option { border: 1px solid var(--t-line); border-radius: 16px; padding: 18px; display: grid; gap: 12px; align-content: start; background: var(--t-surface); }
+.plan-option.current { border-color: var(--t-green); box-shadow: 0 0 0 1px var(--t-green) inset; }
+.plan-option > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.plan-option b { font-size: 16px; color: var(--t-ink); }
+.plan-option > div span { font-size: 18px; font-weight: 700; color: var(--t-green); }
+.plan-option small { font-size: 12px; font-weight: 500; color: var(--t-muted); }
+.plan-option ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--t-text); }
+.plan-option .button { justify-content: center; min-height: 42px; font-size: 14px; }
+.plan-option-pending { font-size: 12px; color: var(--t-muted); text-align: center; padding: 10px; border: 1px dashed var(--t-line); border-radius: 12px; }
+.plan-payment-notice { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--t-soft); color: var(--t-ink); font-size: 13px; }

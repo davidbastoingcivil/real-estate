@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { organizationFromReference, verifyWompiSignature, type WompiEvent } from "@/lib/billing/wompi";
+import { parseReference, verifyWompiSignature, type WompiEvent } from "@/lib/billing/wompi";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 
 export const runtime = "nodejs";
@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * Wompi events URL. Configure it in the Wompi dashboard as https://<domain>/api/billing/wompi.
- * APPROVED renews the organization for one month; DECLINED/ERROR/VOIDED marks it past_due.
+ * APPROVED activates the plan named in the reference for one month when the amount covers its price;
+ * other statuses are only logged.
  * Idempotent: billing_events has a unique (provider, external_id).
  */
 export async function POST(request: Request) {
@@ -26,15 +27,18 @@ export async function POST(request: Request) {
   if (event.event !== "transaction.updated" || !transaction?.id) return NextResponse.json({ ok: true, ignored: event.event });
   if (transaction.currency && transaction.currency !== "COP") return NextResponse.json({ ok: true, ignored: "currency" });
 
+  const reference = parseReference(transaction.reference);
   const { data, error } = await supabase.rpc("billing_apply_event", {
     p_provider: "wompi",
     // A transaction emits several events (PENDING → APPROVED): dedupe per id and status.
     p_external_id: `${transaction.id}:${transaction.status}`,
-    p_organization_id: organizationFromReference(transaction.reference),
+    p_organization_id: reference?.organizationId ?? null,
     p_event_type: event.event,
     p_status: transaction.status,
     p_amount_cop: Math.round(Number(transaction.amount_in_cents || 0) / 100),
     p_payload: event as unknown as Record<string, unknown>,
+    // The SQL function checks the amount against this plan's price before activating it.
+    p_plan_code: reference?.planCode ?? null,
   });
   if (error) {
     console.error("[billing] wompi", error.message);
