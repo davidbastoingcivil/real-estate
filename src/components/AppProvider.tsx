@@ -9,6 +9,10 @@ export type BrandSettings = {
   brandName: string; brandSubtitle: string; brandMark: string; heroTitle: string; heroAccent: string;
   heroDescription: string; heroImage: string; advisorImage: string; siteDescription: string; contactName: string; contactRole: string;
   phone: string; whatsappPhone: string; colors: { forest: string; gold: string; ink: string; paper: string };
+} & LegalSettings;
+/** Legal identity of whoever runs the site (data controller under Ley 1581 and provider under Ley 1480). */
+export type LegalSettings = {
+  legalName?: string; legalIdType?: string; legalId?: string; legalAddress?: string; legalCity?: string; legalEmail?: string; legalProfession?: string;
 };
 export const defaultBrandSettings: BrandSettings = {
   brandName: "Prediato", brandSubtitle: "Real Estate", brandMark: "P",

@@ -1,10 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { formatLegalId } from "@/lib/legal";
 
 /** Brand of an organization as printed on PDFs (cover, headers, footers, advisor block). */
 export type ReportBrand = {
   name: string;
   subtitle: string;
   mark: string;
+  /** "Nombre o razón social · NIT/C.C." from the legal settings; empty when not configured. */
+  issuer: string;
   advisor: { name: string; role: string; whatsapp: string };
 };
 
@@ -18,6 +21,7 @@ export function brandFromSettings(settings: Record<string, unknown> | null | und
     name,
     subtitle: text(data.brandSubtitle) || "Real Estate",
     mark,
+    issuer: [text(data.legalName), formatLegalId({ legalIdType: text(data.legalIdType), legalId: text(data.legalId) })].filter(Boolean).join(" · "),
     advisor: {
       name: (text(data.contactName) || name).replace(/\s+/g, " "),
       role: text(data.contactRole) || "Asesor inmobiliario",

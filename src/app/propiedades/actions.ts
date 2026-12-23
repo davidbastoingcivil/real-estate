@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { resolvePublicOrganization } from "@/lib/tenancy/server";
+import { LEGAL_VERSION } from "@/lib/legal";
 
 export type LeadResult = { success: true } | { success: false; error: string };
 
@@ -32,7 +33,7 @@ export async function createLead(input: { name: string; phone_number: string; in
       lead_type: leadType,
       details,
       consent_accepted: true,
-      consent_version: "2026-11-06",
+      consent_version: LEGAL_VERSION,
     });
     if (error) throw error;
     return { success: true };

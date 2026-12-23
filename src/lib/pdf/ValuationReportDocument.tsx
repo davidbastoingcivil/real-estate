@@ -494,7 +494,7 @@ function ClosingCallPage({ data }: { data: CadastralReportData }) {
       <Text style={closing.advisor}>{data.advisor.name}</Text>
       <Text style={closing.advisorRole}>{data.advisor.role} · Atención personalizada</Text>
     </View>
-    <Text style={closing.fine}>Informe {data.metadata.reportId} · emitido el {dateLabel(data.metadata.issueDate)}. Precio sujeto a disponibilidad y confirmación al momento de la visita. Al escribir por WhatsApp se adjunta el código del informe para atenderte más rápido.</Text>
+    <Text style={closing.fine}>Informe {data.metadata.reportId} · emitido el {dateLabel(data.metadata.issueDate)}{data.brand.issuer ? ` por ${data.brand.issuer}` : ""}. Precio sujeto a disponibilidad y confirmación al momento de la visita. Al escribir por WhatsApp se adjunta el código del informe para atenderte más rápido.</Text>
   </Page>;
 }
 
@@ -607,7 +607,7 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
           <ReportTableRow label="Capital financiado" value={money(simulation.financedCapital)} detail="Valor del inmueble menos cuota inicial" darkMode/>
           <ReportTableRow label="Tasa efectiva anual (E.A.)" value={`${simulation.annualEffectiveRate.toFixed(2)}% E.A.`} detail="Convertida a tasa efectiva mensual para amortización" darkMode/>
           <ReportTableRow label="Plazo de financiación" value={`${simulation.termYears} años (${simulation.termYears * 12} meses)`} detail="Amortización estimada de cuota fija" darkMode/>
-          <ReportTableRow label="Cuota mensual del crédito" value={`${money(simulation.monthlyPayment)} / mes`} detail="Cálculo matemático, sin seguros ni cargos bancarios" darkMode/>
+          <ReportTableRow label="Cuota mensual del crédito" value={`${money(simulation.monthlyPayment)} / mes`} detail="Simulación sin seguros ni cargos bancarios; no es oferta de crédito" darkMode/>
           <ReportTableRow label="Arriendo mensual estimado" value={`${money(simulation.estimatedRent)} / mes`} detail="Valor ingresado por el usuario" darkMode/>
           <ReportTableRow label="Rentabilidad bruta anual" value={`${simulation.grossAnnualYield.toFixed(2)}%`} detail="Arriendo mensual × 12 / valor del inmueble" darkMode/>
           <ReportTableRow label="Flujo neto mensual proyectado" value={`${money(simulation.monthlyCashFlow)} / mes`} detail="Arriendo estimado menos cuota de crédito" darkMode/>
@@ -636,7 +636,7 @@ export default function ValuationReportDocument({ data }: { data: CadastralRepor
       </View>
       <Text style={styles.sourceNote}>Trazabilidad: catastro {data.officialData.lookupMethod === "import" ? "Bogotá (UAECD)" : "IGAC vía Croma"} ({data.officialData.lookupMethod === "cadastral_id" ? "por número predial" : data.officialData.lookupMethod === "coordinates" ? "por coordenadas" : data.officialData.lookupMethod === "import" ? "archivo de Catastro Bogotá" : "sin consulta de predio"});{data.officialData.checkedAt ? ` fecha ${dateLabel(data.officialData.checkedAt)};` : " sin fecha confirmada por la fuente;"} estadísticas DANE{data.geoSpatialContext.dane.asOf ? ` con corte ${dateLabel(data.geoSpatialContext.dane.asOf)}` : " sin fecha de corte disponible"}. Precio mostrado: valor de oferta registrado en la plataforma, no avalúo comercial.</Text>
       {data.warnings.length > 0 && <View style={[styles.callout, { marginTop: 6, marginBottom: 6 }]} wrap={false}><Text style={styles.calloutText}>VALIDACIONES Y FUENTES PENDIENTES: {data.warnings.slice(0, 4).join(" ")}</Text></View>}
-      <Text style={styles.sourceNote}>Alcance: informe técnico-comercial automático basado en la ficha del inmueble y fuentes públicas disponibles. No sustituye visita pericial, certificado de tradición, avalúo comercial ni concepto de norma urbana oficial. La geometría y los datos territoriales son referenciales; pueden variar según cobertura y fecha de consulta.</Text>
+      <Text style={styles.sourceNote}>Alcance: informe técnico-comercial automático basado en la ficha del inmueble y fuentes públicas disponibles. No es un avalúo (Ley 1673 de 2013) y no sustituye visita pericial, certificado de tradición y libertad, estudio de títulos, avalúo comercial de un avaluador inscrito en el RAA ni concepto de uso del suelo. La simulación financiera no es una oferta de crédito. La geometría y los datos territoriales son referenciales; pueden variar según cobertura y fecha de consulta. Metodología completa en el sitio web, sección «Metodología del informe».</Text>
     </ReportPage>
 
     <ClosingCallPage data={data}/>

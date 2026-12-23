@@ -128,7 +128,7 @@ export type CadastralReportData = {
   };
   warnings: string[];
   advisor: { name: string; role: string; whatsapp: string };
-  brand: { name: string; subtitle: string; mark: string };
+  brand: { name: string; subtitle: string; mark: string; issuer?: string };
   neighbourhood: {
     available: boolean;
     radiusMeters: number;

@@ -77,3 +77,12 @@ Para subdominios por inmobiliaria se necesita un dominio propio con comodín (`*
 - SMTP propio en Supabase Auth (el correo integrado permite pocos envíos por hora).
 - Términos, política de datos (Ley 1581) y contrato de encargo de tratamiento por inmobiliaria.
 - Rotar la clave de Croma.
+
+## IVA, facturación electrónica y textos legales
+
+- `plans.price_cop` es el precio **antes de impuestos** y `plans.vat_rate` la tarifa de IVA (0.19 por defecto). El checkout cobra `plan_total_cop(price_cop, vat_rate)`, y `billing_apply_event` exige ese total. Si el contador confirma que el servicio no causa IVA, basta con `update plans set vat_rate = 0`.
+- Antes de pagar, el dueño o un admin registra los datos de facturación en «Equipo y plan» (`organizations.billing_*`). Para un NIT, el dígito de verificación se calcula y valida con el algoritmo de la DIAN.
+- Cada pago aprobado queda en `billing_events` con `invoice_status = 'pending'`, base, IVA y una copia de los datos del comprador. El panel maestro (`/admin/super`) lista las facturas por emitir; al emitirlas en la DIAN o en el software de facturación, se registra el número con `admin_mark_invoice_issued`.
+- Datos legales del responsable de cada sitio (nombre o razón social, documento, dirección, correo): «Diseño del sitio → Datos legales». Se guardan en `site_settings` y **no** en el repositorio. Los de la plataforma se leen con `platform_legal()`.
+- Páginas públicas: `/privacidad` (Ley 1581), `/terminos` (Ley 1480, Ley 527; parte B con las condiciones SaaS y el rol de encargado) y `/metodologia` (Ley 1673: el valor estimado no es un avalúo). Las autorizaciones de datos guardan `LEGAL_VERSION` (`src/lib/legal.ts`). Cambia esa constante cuando cambien los textos.
+- `src/lib/propertySanity.ts` bloquea datos imposibles (habitaciones y baños que no caben en el área) y pide confirmar los valores inusuales de precio por m².

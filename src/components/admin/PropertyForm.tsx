@@ -1,5 +1,6 @@
 "use client";
 
+import { propertySanity } from "@/lib/propertySanity";
 import Link from "next/link";
 import { useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -87,6 +88,9 @@ export default function PropertyForm({ initialData, propertyTypes = [], organiza
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
         dossier = parsed as ProjectDossier;
       } catch { setNotice({ kind: "error", text: "La ficha del proyecto debe ser un objeto JSON válido." }); setIsSubmitting(false); return; }
+      const sanity = propertySanity(form);
+      if (sanity.errors.length) { setNotice({ kind: "error", text: sanity.errors.join(" ") }); setIsSubmitting(false); return; }
+      if (sanity.warnings.length && !window.confirm(`Revisa antes de guardar:\n\n• ${sanity.warnings.join("\n• ")}\n\n¿Guardar de todas formas?`)) { setIsSubmitting(false); return; }
       const lat = parseCoordinateNumber(latText);
       const lng = parseCoordinateNumber(lngText);
       if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) {

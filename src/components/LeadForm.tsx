@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
 import { createLead } from "@/app/propiedades/actions";
@@ -41,7 +42,7 @@ export default function LeadForm({ propertyId }: { propertyId?: number }) {
       <label className="lead-honeypot" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>
       <button className="button button-outline" type="submit" disabled={busy}>{busy ? <LoaderCircle size={15} className="spin"/> : <ArrowUpRight size={15}/>} {busy ? "Enviando…" : "Solicitar información"}</button>
       {message && <p role={success ? "status" : "alert"} className={success ? "lead-feedback success" : "lead-feedback error"}>{message}</p>}
-      <label className="lead-consent"><input name="consent" type="checkbox" required/><span>Acepto que usemos estos datos para responder a esta solicitud sobre el inmueble. No enviaremos mensajes si no lo autorizas.</span></label>
+      <label className="lead-consent"><input name="consent" type="checkbox" required/><span>Autorizo el tratamiento de mis datos para responder esta solicitud sobre el inmueble, según la <Link href="/privacidad" target="_blank">política de datos</Link>. No enviaremos mensajes publicitarios.</span></label>
     </form>
   </section>;
 }

@@ -137,7 +137,7 @@ export async function getGovernmentReportData(property: CadastralProperty, supab
   ]);
   const reportBrand = brandFromSettings(asObject(settingsResult.data?.data));
   const advisor = reportBrand.advisor;
-  const brand = { name: reportBrand.name, subtitle: reportBrand.subtitle, mark: reportBrand.mark };
+  const brand = { name: reportBrand.name, subtitle: reportBrand.subtitle, mark: reportBrand.mark, issuer: reportBrand.issuer };
 
   const geoCache = analyticsResult.error ? null : analyticsResult.data as Record<string, unknown> | null;
   const storedPois = geoCache?.pois && typeof geoCache.pois === "object" ? geoCache.pois as Record<string, unknown> : {};

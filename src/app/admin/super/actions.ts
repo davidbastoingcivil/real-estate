@@ -87,3 +87,13 @@ export async function purgeExpiredOrganizations(): Promise<Result> {
     return { success: true, message: due.length ? `Se eliminaron ${due.length} organizaciones vencidas.` : "No hay eliminaciones vencidas." } as Result;
   }) as Promise<Result>;
 }
+
+/** Records the DIAN electronic invoice number issued for an approved payment. */
+export async function markInvoiceIssued(eventId: number, invoiceNumber: string): Promise<Result> {
+  return guard(async supabase => {
+    const { error } = await supabase.rpc("admin_mark_invoice_issued", { p_event_id: eventId, p_invoice_number: invoiceNumber.trim() });
+    if (error) return { success: false, error: error.message } as Result;
+    revalidatePath("/admin/super");
+    return { success: true, message: "Factura registrada." } as Result;
+  }) as Promise<Result>;
+}

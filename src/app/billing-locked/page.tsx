@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LockKeyhole } from "lucide-react";
 import { headers } from "next/headers";
 import { buildReference, checkoutConfig, checkoutUrl } from "@/lib/billing/wompi";
+import { planTotalCop } from "@/lib/billing/pricing";
 import { getAccountState } from "@/lib/tenancy/server";
 import { billingStatusLabel } from "@/lib/tenancy/types";
 import SignOutButton from "./SignOutButton";
@@ -20,13 +21,13 @@ export default async function BillingLockedPage({ searchParams }: { searchParams
   let payLabel = "";
   if (checkout && org) {
     const planCode = org.plan_code === "trial" ? "starter" : org.plan_code;
-    const { data: plan } = await state.supabase.from("plans").select("code,name,price_cop").eq("code", planCode).maybeSingle();
+    const { data: plan } = await state.supabase.from("plans").select("code,name,price_cop,vat_rate").eq("code", planCode).maybeSingle();
     if (plan && plan.price_cop > 0) {
       const h = await headers();
       const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
       const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-      payUrl = checkoutUrl(checkout, { reference: buildReference(org.organization_id, plan.code), amountCop: plan.price_cop, redirectUrl: `${proto}://${host}/admin/team?pago=wompi`, customerEmail: state.user?.email ?? undefined });
-      payLabel = `Pagar plan ${plan.name} ($ ${Number(plan.price_cop).toLocaleString("es-CO")}) y reactivar`;
+      payUrl = checkoutUrl(checkout, { reference: buildReference(org.organization_id, plan.code), amountCop: planTotalCop(plan.price_cop, Number(plan.vat_rate)), redirectUrl: `${proto}://${host}/admin/team?pago=wompi`, customerEmail: state.user?.email ?? undefined });
+      payLabel = `Pagar plan ${plan.name} ($ ${planTotalCop(plan.price_cop, Number(plan.vat_rate)).toLocaleString("es-CO")} IVA incluido) y reactivar`;
     }
   }
   const title = reason === "blocked" ? "Este correo está bloqueado"

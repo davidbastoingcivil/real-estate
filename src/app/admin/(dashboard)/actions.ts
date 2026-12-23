@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { propertySanity } from "@/lib/propertySanity";
 import { after } from "next/server";
 import { syncPropertyIntegrations, type PropertySyncSummary } from "@/lib/integrations/propertySync";
 import { isBogotaChip, parseBogotaCadastralCsv, type BogotaParcel } from "@/lib/integrations/bogotaCadastre";
@@ -120,6 +121,8 @@ function validate(data: PropertyInput) {
   if (data.bedrooms < 0 || data.bathrooms < 0 || data.garage_spaces < 0 || !Number.isInteger(data.bedrooms) || !Number.isInteger(data.bathrooms) || !Number.isInteger(data.garage_spaces)) {
     throw new Error("Habitaciones y baños deben ser números enteros iguales o mayores que cero.");
   }
+  const sanity = propertySanity(data);
+  if (sanity.errors.length) throw new Error(sanity.errors.join(" "));
   if (data.property_code.length > 40 || data.audio_tours.length > 20 || data.video_presentations.length > 20) {
     throw new Error("Revisa el código del inmueble y el número de archivos multimedia.");
   }

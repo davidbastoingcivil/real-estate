@@ -3,7 +3,9 @@
 import { FormEvent, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { KeyRound, LoaderCircle, Mail, MailCheck, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { LEGAL_VERSION } from "@/lib/legal";
 
 type Mode = "password" | "code" | "signup" | "reset";
 
@@ -91,7 +93,8 @@ export default function LoginForm() {
       } else {
         if (password.length < 10) throw new Error("La contraseña debe tener al menos 10 caracteres.");
         if (password !== String(form.get("confirm") ?? "")) throw new Error("Las contraseñas no coinciden.");
-        const { data, error: signUpError } = await supabase.auth.signUp({ email: address, password, options: { emailRedirectTo: callbackUrl() } });
+        if (form.get("terms") !== "on") throw new Error("Acepta los términos y la política de datos para crear la cuenta.");
+        const { data, error: signUpError } = await supabase.auth.signUp({ email: address, password, options: { emailRedirectTo: callbackUrl(), data: { terms_version: LEGAL_VERSION, terms_accepted_at: new Date().toISOString() } } });
         if (signUpError) throw new Error(friendlyError(signUpError.code, signUpError.message));
         if (data.session) { await afterSignIn(); return; }
         setNotice("Cuenta creada. Revisa tu correo y confirma la dirección para continuar con la creación de tu inmobiliaria.");
@@ -124,6 +127,7 @@ export default function LoginForm() {
       {mode === "signup" && <>
         <label htmlFor="confirm">Confirma la contraseña</label>
         <input id="confirm" name="confirm" type="password" autoComplete="new-password" required minLength={10}/>
+        <label className="auth-terms"><input type="checkbox" name="terms" required/><span>Acepto los <Link href="/terminos" target="_blank">términos y condiciones</Link> de la plataforma y la <Link href="/privacidad" target="_blank">política de tratamiento de datos</Link>.</span></label>
       </>}
       {mode === "code" && codeSent && <>
         <label htmlFor="code">Código de 6 dígitos</label>
